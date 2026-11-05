@@ -48,3 +48,28 @@ class WorkerState(TypedDict):
     """Input sent to one specialist invocation."""
     service_name: str
     specialty: Specialty
+
+
+class RemediationProposal(BaseModel):
+    action: Literal[
+        "investigate_database_pool",
+        "review_recent_deployments",
+        "restart_service",
+        "no_action",
+    ]
+
+    justification: str = Field(
+        description="Evidence supporting this action"
+    )
+
+    risk: Literal["low", "medium", "high"]
+
+    expected_outcome: str = Field(
+        description="What this action should accomplish"
+    )
+
+
+class ApprovalDecision(BaseModel):
+    approved: bool
+    reviewer: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
