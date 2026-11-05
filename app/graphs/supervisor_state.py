@@ -44,6 +44,9 @@ class SupervisorState(TypedDict, total=False):
     report: str
     status: str
 
+    remediation: dict
+    approval: dict
+
 class WorkerState(TypedDict):
     """Input sent to one specialist invocation."""
     service_name: str

@@ -8,17 +8,22 @@ from app.graphs.supervisor_state import (
     SupervisorState,
     WorkerState,
 )
-
+from app.graphs.approval_nodes import (
+    build_approval_nodes
+)
 
 MAX_ROUNDS = 2
 AVAILABLE_SPECIALISTS = {"metrics", "logs"}
 
 
 def build_supervisor_graph(
-    model,
-    metrics_agent,
-    logs_agent,
-    planner=None,
+        model,
+        metrics_agent,
+        logs_agent,
+        planner=None,
+        checkpointer=None,
+        enable_approval=False,
+
 ):
     # Structured LLM decision maker
     planner = planner or model.with_structured_output(
@@ -195,6 +200,27 @@ def build_supervisor_graph(
     graph.add_node("supervisor", supervisor)
     graph.add_node("worker", worker)
     graph.add_node("finalize", finalize)
+    if enable_approval:
+        (
+            plan_remediation,
+            approval_gate,
+            record_decision,
+        ) = build_approval_nodes(model)
+
+        graph.add_node(
+            "plan_remediation",
+            plan_remediation
+        )
+
+        graph.add_node(
+            "approval_gate",
+            approval_gate
+        )
+
+        graph.add_node(
+            "record_decision",
+            record_decision
+        )
 
     graph.add_edge(START, "supervisor")
 
@@ -208,6 +234,29 @@ def build_supervisor_graph(
     # return to the supervisor for another decision.
     graph.add_edge("worker", "supervisor")
 
-    graph.add_edge("finalize", END)
+    if enable_approval:
+        graph.add_edge(
+            "finalize",
+            "plan_remediation"
+        )
 
-    return graph.compile()
+        graph.add_edge(
+            "plan_remediation",
+            "approval_gate"
+        )
+
+        graph.add_edge(
+            "approval_gate",
+            "record_decision"
+        )
+
+        graph.add_edge(
+            "record_decision",
+            END
+        )
+    else:
+        graph.add_edge("finalize", END)
+
+    return graph.compile(
+        checkpointer=checkpointer
+    )

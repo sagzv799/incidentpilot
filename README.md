@@ -257,6 +257,40 @@ IncidentPilot is currently an educational, development-stage implementation.
 - Production authorization, tenant isolation, and audit controls remain future work.
 - Do not expose the development services publicly.
 
+## REST API
+
+IncidentPilot exposes a FastAPI backend for creating, investigating, and reviewing production incidents.
+
+### Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/incidents` | Create an incident and schedule investigation |
+| GET | `/api/v1/incidents` | List recent incidents |
+| GET | `/api/v1/incidents/{id}` | Retrieve incident details |
+| GET | `/api/v1/incidents/{id}/state` | Retrieve LangGraph execution state |
+| POST | `/api/v1/incidents/{id}/decision` | Approve or reject a remediation proposal |
+
+### Running the API
+
+Start PostgreSQL:
+
+```bash
+docker compose up -d postgres
+```
+
+Start FastAPI:
+
+```bash
+uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+Access the interactive API documentation at `http://localhost:8000/docs`.
+
+Protected endpoints require an `X-API-Key` header matching the locally configured `API_KEY`.
+
+**Development limitations:** Background investigations currently run inside the API process. Approval identities are not independently authenticated, and approved remediation actions are recorded but not executed. This implementation must not be exposed as a public production service without additional security and reliability controls.
+
 ## License
 
 No license has been selected yet.
