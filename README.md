@@ -1,0 +1,262 @@
+# IncidentPilot
+
+**An AI-powered incident investigation and response platform built with LangChain, LangGraph, and the Model Context Protocol (MCP).**
+
+IncidentPilot explores how autonomous AI agents can investigate production incidents, analyze telemetry, identify potential root causes, and recommend remediation actions while keeping humans in control of operational decisions.
+
+The project is being developed incrementally, with an emphasis on scalable architecture, reliability, observability, and production engineering practices.
+
+## Features
+
+### Multi-Agent Incident Investigation
+- Supervisor agent dynamically delegates investigation tasks.
+- Specialized agents analyze application metrics and logs.
+- Parallel agent execution using LangGraph's `Send` API.
+- Iterative investigation with configurable execution limits.
+- Root-cause analysis based on collected evidence.
+
+### MCP Integration
+- Independent MCP server exposing operational tools.
+- Tool discovery and invocation through LangChain MCP adapters.
+- Simulated microservice metrics and application logs.
+- Extensible architecture for connecting external observability platforms.
+
+### Persistent Agent Workflows
+- PostgreSQL-backed LangGraph checkpointing.
+- Durable execution state associated with incident IDs.
+- Support for resuming investigations across application restarts.
+- Inspection of saved workflow state.
+
+### Human-in-the-Loop
+- AI-generated remediation proposals.
+- Approval gates implemented using LangGraph interrupts.
+- Approval and rejection through resumable workflows.
+- Structured remediation proposals and decisions using Pydantic.
+- No automatic infrastructure modifications.
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Language | Python |
+| LLM orchestration | LangChain |
+| Stateful workflows | LangGraph |
+| Tool integration | MCP |
+| Data validation | Pydantic |
+| Persistence | PostgreSQL |
+| Dependency management | uv |
+| Local infrastructure | Docker Compose |
+| Testing | pytest |
+
+## Architecture
+
+```text
+Incident Request
+       |
+       v
+LangGraph Supervisor
+       |
+       +----> Metrics Specialist ----> MCP Metrics Tool
+       |
+       +----> Logs Specialist ------> MCP Logs Tool
+       |
+       v
+Evidence Aggregation
+       |
+       v
+Root-Cause Analysis
+       |
+       v
+Remediation Planner
+       |
+       v
+Human Approval Gate
+       |
+       +----> Approved
+       |
+       +----> Rejected
+       |
+       v
+Persistent Workflow State
+       |
+       v
+PostgreSQL
+```
+
+The supervisor controls delegation and routing. Specialized LangChain agents perform investigation tasks using MCP tools, while LangGraph manages execution state, synchronization, and resumability.
+
+## Project Structure
+
+```text
+incidentpilot/
+├── app/
+│   ├── agents/
+│   │   ├── investigator.py
+│   │   └── specialists.py
+│   ├── graphs/
+│   │   ├── state.py
+│   │   ├── workflow.py
+│   │   ├── supervisor_state.py
+│   │   ├── supervisor_graph.py
+│   │   ├── approval_nodes.py
+│   │   ├── run_graph.py
+│   │   ├── run_supervisor.py
+│   │   └── run_persistent.py
+│   └── mcp/
+│       ├── data.py
+│       └── server.py
+├── tests/
+│   ├── test_workflow.py
+│   ├── test_supervisor.py
+│   └── test_approval.py
+├── compose.yaml
+├── pyproject.toml
+├── uv.lock
+├── .env.example
+└── README.md
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- [uv](https://docs.astral.sh/uv/)
+- Docker and Docker Compose
+- An OpenAI API key
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/incidentpilot.git
+cd incidentpilot
+```
+
+Replace `YOUR_USERNAME` with your GitHub username.
+
+### 2. Install dependencies
+
+```bash
+uv sync --locked
+```
+
+### 3. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Configure the following values:
+
+```dotenv
+OPENAI_API_KEY=your_api_key
+OPENAI_MODEL=gpt-4.1-mini
+DATABASE_URL=postgresql://incidentpilot:local_dev_password@localhost:5432/incidentpilot
+```
+
+The database credentials shown are intended only for local development and must match your Docker Compose configuration.
+
+Never commit `.env` or API credentials.
+
+### 4. Start PostgreSQL
+
+```bash
+docker compose up -d postgres
+```
+
+### 5. Run the supervisor investigation
+
+```bash
+uv run python -m app.graphs.run_supervisor
+```
+
+This runs the multi-agent investigation without the human approval workflow.
+
+### 6. Run a persistent investigation
+
+```bash
+uv run python -m app.graphs.run_persistent start INC-2001 checkout-api
+```
+
+The investigation gathers evidence, generates a remediation proposal, and pauses for human approval.
+
+### 7. Check investigation status
+
+```bash
+uv run python -m app.graphs.run_persistent status INC-2001
+```
+
+### 8. Approve or reject a proposal
+
+Approve:
+
+```bash
+uv run python -m app.graphs.run_persistent resume INC-2001 \
+  --approve \
+  --reviewer engineer@example.com \
+  --reason "Approved for further investigation"
+```
+
+Reject:
+
+```bash
+uv run python -m app.graphs.run_persistent resume INC-2001 \
+  --reject \
+  --reviewer engineer@example.com \
+  --reason "Additional evidence required"
+```
+
+Approval records a decision; it does not execute infrastructure changes.
+
+## Running Tests
+
+```bash
+uv run pytest tests/ -v
+```
+
+To check code quality:
+
+```bash
+uv run ruff check .
+```
+
+## Development Milestones
+
+| Milestone | Description | Status |
+|---|---|---|
+| 1 | Project setup and dependency management | Complete |
+| 2 | MCP server implementation | Complete |
+| 3 | LangChain agent integration | Complete |
+| 4 | LangGraph investigation workflow | Complete |
+| 5 | Supervisor-based multi-agent orchestration | Complete |
+| 6 | PostgreSQL persistence and human approval | In progress |
+| 7 | FastAPI backend and authentication | Planned |
+| 8 | React dashboard | Planned |
+| 9 | Evaluations, security, and observability | Planned |
+| 10 | Production deployment | Planned |
+
+## Planned Enhancements
+
+- Real observability integrations with monitoring and logging platforms.
+- Historical incident analysis using retrieval-augmented generation.
+- Structured incident reports and evidence citations.
+- Authenticated, role-based approvals.
+- LangSmith tracing and agent evaluation datasets.
+- Configurable model providers, including locally hosted open-weight models.
+- Background workers and asynchronous investigation execution.
+- Docker-based deployment to AWS ECS or Kubernetes.
+- CI/CD pipelines and production monitoring.
+
+## Security Considerations
+
+IncidentPilot is currently an educational, development-stage implementation.
+
+- Operational data is simulated.
+- AI-generated remediation is not automatically executed.
+- CLI-provided reviewer identities are not authenticated.
+- Production authorization, tenant isolation, and audit controls remain future work.
+- Do not expose the development services publicly.
+
+## License
+
+No license has been selected yet.
