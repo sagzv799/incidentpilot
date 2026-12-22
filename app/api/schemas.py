@@ -5,9 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class IncidentCreate(BaseModel):
+    # The same rule that telemetry queries enforce.
     service_name: str = Field(
-        min_length=1,
-        max_length=120,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$",
     )
     description: str = Field(
         min_length=5,

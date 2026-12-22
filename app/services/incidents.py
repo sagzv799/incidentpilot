@@ -126,11 +126,13 @@ class IncidentService:
         self,
         incident_id: str,
         service_name: str,
+        description: str = "",
     ):
         try:
             initial_state = {
                 "incident_id": incident_id,
                 "service_name": service_name,
+                "description": description,
                 "findings": [],
                 "rounds": 0,
                 "status": "new",

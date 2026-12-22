@@ -30,6 +30,7 @@ class Finding(TypedDict):
 class SupervisorState(TypedDict, total=False):
     incident_id: str
     service_name: str
+    description: str
 
     # Results accumulate across parallel branches
     findings: Annotated[
@@ -52,6 +53,7 @@ class SupervisorState(TypedDict, total=False):
 class WorkerState(TypedDict):
     """Input sent to one specialist invocation."""
     service_name: str
+    description: str
     specialty: Specialty
 
 

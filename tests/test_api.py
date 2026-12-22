@@ -91,3 +91,23 @@ def test_create_incident():
         fake_service.run_investigation.assert_awaited_once()
 
     asyncio.run(run())
+
+
+def test_services_are_listed_and_bad_names_refused():
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"X-API-Key": "test-api-key"},
+        ) as client:
+            services = await client.get("/api/v1/services")
+            assert "checkout-api" in services.json()
+
+            response = await client.post(
+                "/api/v1/incidents",
+                json={"service_name": 'a"} or up{', "description": "injection"},
+            )
+            assert response.status_code == 422
+
+    asyncio.run(run())
