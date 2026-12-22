@@ -1,7 +1,6 @@
 
 import os
 import sys
-
 from contextlib import (
     AsyncExitStack,
     asynccontextmanager,
@@ -10,26 +9,23 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
-
-from langgraph.checkpoint.postgres.aio import (
-    AsyncPostgresSaver,
-)
 from langchain_mcp_adapters.client import (
     MultiServerMCPClient,
 )
+from langgraph.checkpoint.postgres.aio import (
+    AsyncPostgresSaver,
+)
 
 from app.agents.specialists import build_agents
-from app.graphs.supervisor_graph import (
-    build_supervisor_graph,
-)
+from app.api.routes import router
 from app.db.database import (
     Base,
     make_session_factory,
 )
-from app.db import models
+from app.graphs.supervisor_graph import (
+    build_supervisor_graph,
+)
 from app.services.incidents import IncidentService
-from app.api.routes import router
-
 
 load_dotenv()
 

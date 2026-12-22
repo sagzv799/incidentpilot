@@ -1,12 +1,9 @@
 import asyncio
 from types import SimpleNamespace
 
-from app.graphs.supervisor_graph import (
-    build_supervisor_graph
-)
-from app.graphs.supervisor_state import (
-    InvestigationPlan
-)
+from app.graphs.supervisor_graph import build_supervisor_graph
+from app.graphs.supervisor_state import InvestigationPlan
+
 
 class FakePlanner:
     def __init__(self, plans):

@@ -5,9 +5,7 @@ from types import SimpleNamespace
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from app.graphs.supervisor_graph import (
-    build_supervisor_graph
-)
+from app.graphs.supervisor_graph import build_supervisor_graph
 from app.graphs.supervisor_state import (
     InvestigationPlan,
     RemediationProposal,

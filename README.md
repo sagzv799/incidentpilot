@@ -42,6 +42,8 @@ The project is being developed incrementally, with an emphasis on scalable archi
 | LLM orchestration | LangChain |
 | Stateful workflows | LangGraph |
 | Tool integration | MCP |
+| API | FastAPI |
+| Dashboard | React, TypeScript, Vite |
 | Data validation | Pydantic |
 | Persistence | PostgreSQL |
 | Dependency management | uv |
@@ -90,30 +92,16 @@ The supervisor controls delegation and routing. Specialized LangChain agents per
 ```text
 incidentpilot/
 ├── app/
-│   ├── agents/
-│   │   ├── investigator.py
-│   │   └── specialists.py
-│   ├── graphs/
-│   │   ├── state.py
-│   │   ├── workflow.py
-│   │   ├── supervisor_state.py
-│   │   ├── supervisor_graph.py
-│   │   ├── approval_nodes.py
-│   │   ├── run_graph.py
-│   │   ├── run_supervisor.py
-│   │   └── run_persistent.py
-│   └── mcp/
-│       ├── data.py
-│       └── server.py
+│   ├── agents/      # Metrics and logs specialists
+│   ├── api/         # FastAPI routes, schemas, API key check
+│   ├── db/          # SQLAlchemy models and sessions
+│   ├── graphs/      # LangGraph workflows and command-line runners
+│   ├── mcp/         # MCP server and simulated telemetry
+│   └── services/    # Incident lifecycle
+├── frontend/        # React dashboard
 ├── tests/
-│   ├── test_workflow.py
-│   ├── test_supervisor.py
-│   └── test_approval.py
-├── compose.yaml
-├── pyproject.toml
-├── uv.lock
-├── .env.example
-└── README.md
+├── compose.yaml     # Local PostgreSQL
+└── .env.example
 ```
 
 ## Getting Started
@@ -221,21 +209,6 @@ To check code quality:
 uv run ruff check .
 ```
 
-## Development Milestones
-
-| Milestone | Description | Status |
-|---|---|---|
-| 1 | Project setup and dependency management | Complete |
-| 2 | MCP server implementation | Complete |
-| 3 | LangChain agent integration | Complete |
-| 4 | LangGraph investigation workflow | Complete |
-| 5 | Supervisor-based multi-agent orchestration | Complete |
-| 6 | PostgreSQL persistence and human approval | In progress |
-| 7 | FastAPI backend and authentication | Planned |
-| 8 | React dashboard | Planned |
-| 9 | Evaluations, security, and observability | Planned |
-| 10 | Production deployment | Planned |
-
 ## Planned Enhancements
 
 - Real observability integrations with monitoring and logging platforms.
@@ -288,10 +261,27 @@ uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000
 
 Access the interactive API documentation at `http://localhost:8000/docs`.
 
+### Running the dashboard
+
+With the API running, start the dashboard in a second terminal (Node.js 24+):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173` and enter the `API_KEY` value from your `.env`.
+
 Protected endpoints require an `X-API-Key` header matching the locally configured `API_KEY`.
 
 **Development limitations:** Background investigations currently run inside the API process. Approval identities are not independently authenticated, and approved remediation actions are recorded but not executed. This implementation must not be exposed as a public production service without additional security and reliability controls.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately, as
+described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-No license has been selected yet.
+[Apache License 2.0](LICENSE)

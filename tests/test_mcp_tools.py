@@ -1,8 +1,4 @@
-from app.mcp.server import (
-    list_services,
-    get_service_metrics,
-    get_service_logs
-)
+from app.mcp.server import get_service_logs, get_service_metrics, list_services
 
 
 def test_list_services():

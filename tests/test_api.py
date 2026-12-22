@@ -1,8 +1,7 @@
 
 import asyncio
 import os
-
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -12,7 +11,7 @@ from app.api.main import app
 
 
 def sample_incident(incident_id="test-123"):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     return SimpleNamespace(
         id=incident_id,

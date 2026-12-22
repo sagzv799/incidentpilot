@@ -1,11 +1,10 @@
 
 import logging
 
-from sqlalchemy import select, update
 from langgraph.types import Command
+from sqlalchemy import select, update
 
 from app.db.models import Incident
-
 
 logger = logging.getLogger(__name__)
 
