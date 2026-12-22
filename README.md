@@ -120,7 +120,7 @@ incidentpilot/
 
 ### Prerequisites
 
-- Python 3.11+
+- Python 3.14+ (`uv sync` downloads it if needed)
 - [uv](https://docs.astral.sh/uv/)
 - Docker and Docker Compose
 - An OpenAI API key
@@ -128,11 +128,9 @@ incidentpilot/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/incidentpilot.git
+git clone https://github.com/sagzv799/incidentpilot.git
 cd incidentpilot
 ```
-
-Replace `YOUR_USERNAME` with your GitHub username.
 
 ### 2. Install dependencies
 
@@ -146,13 +144,16 @@ uv sync --locked
 cp .env.example .env
 ```
 
-Configure the following values:
+Then edit `.env`:
 
 ```dotenv
-OPENAI_API_KEY=your_api_key
+OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=gpt-4.1-mini
 DATABASE_URL=postgresql://incidentpilot:local_dev_password@localhost:5432/incidentpilot
+API_KEY=change_me_to_a_long_random_string
 ```
+
+`OPENAI_API_KEY` is required for the agents. `API_KEY` is only needed for the REST API, which expects it in the `X-API-Key` header.
 
 The database credentials shown are intended only for local development and must match your Docker Compose configuration.
 
