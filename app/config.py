@@ -125,6 +125,16 @@ class TelemetrySettings(BaseModel):
         return self.prometheus is None and self.loki is None
 
 
+class WorkerSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    concurrency: int = Field(default=4, ge=1, le=100)
+    max_attempts: int = Field(default=3, ge=1, le=20)
+    poll_seconds: float = Field(default=1, gt=0, le=60)
+    retry_seconds: float = Field(default=30, ge=0, le=3600)
+    lease_seconds: float = Field(default=60, ge=1, le=3600)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -150,6 +160,7 @@ class Settings(BaseSettings):
     investigation: InvestigationSettings = Field(
         default_factory=InvestigationSettings
     )
+    worker: WorkerSettings = Field(default_factory=WorkerSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     remediation_actions: list[RemediationAction] = Field(
         default_factory=lambda: list(DEFAULT_ACTIONS), min_length=1

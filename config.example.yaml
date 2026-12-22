@@ -13,6 +13,12 @@ investigation:
   # How many times the supervisor may send out specialists (1-10).
   max_rounds: 2
 
+worker:
+  # Investigations each API process runs at once.
+  concurrency: 4
+  # How often to try an investigation before marking it failed.
+  max_attempts: 3
+
 # The only actions IncidentPilot may propose. It never runs them.
 # This list replaces the built-in one.
 remediation_actions:

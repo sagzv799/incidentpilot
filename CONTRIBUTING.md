@@ -28,6 +28,17 @@ npm run build
 
 The tests use fake models, so you don't need an OpenAI key to run them.
 
+The queue tests need PostgreSQL and are skipped without it. **They delete all
+incidents**, so point them at a database made for testing:
+
+```bash
+docker compose exec postgres createdb -U incidentpilot incidentpilot_test
+TEST_DATABASE_URL=postgresql://incidentpilot:local_dev_password@localhost:5432/incidentpilot_test uv run pytest
+```
+
+If you change `app/db/models.py`, add a migration with
+`uv run alembic revision --autogenerate -m "what changed"` and review it.
+
 ## Ground rules
 
 - **People stay in control.** IncidentPilot records approvals; it doesn't change

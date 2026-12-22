@@ -59,7 +59,6 @@ def test_create_incident():
             get_incident=AsyncMock(
                 return_value=sample_incident()
             ),
-            run_investigation=AsyncMock(),
         )
 
         app.state.incident_service = fake_service
@@ -88,7 +87,6 @@ def test_create_incident():
         assert response.json()["status"] == "pending"
 
         fake_service.create_incident.assert_awaited_once()
-        fake_service.run_investigation.assert_awaited_once()
 
     asyncio.run(run())
 
