@@ -2,7 +2,9 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     DateTime,
+    Integer,
     String,
     Text,
 )
@@ -44,6 +46,30 @@ class Incident(Base):
 
     error_message: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True,
+    )
+
+    # A submitted approval, kept until the workflow has used it.
+    decision: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True),
+        nullable=True,
+    )
+
+    # Which worker is handling this incident, and until when.
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+
+    lease_owner: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+    )
+
+    lease_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
 

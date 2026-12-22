@@ -99,6 +99,7 @@ incidentpilot/
 │   ├── services/    # Incident lifecycle
 │   └── telemetry/   # Prometheus, Loki and simulated sources
 ├── frontend/        # React dashboard
+├── migrations/      # Database changes
 ├── tests/
 ├── compose.yaml     # Local PostgreSQL
 ├── config.example.yaml
@@ -178,8 +179,11 @@ log lines first, but pattern matching can miss some.
 ### 4. Start PostgreSQL
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
+uv run python -m app.db.migrate
 ```
+
+The second command creates or updates the tables. Run it again after each upgrade.
 
 ### 5. Run the supervisor investigation
 
@@ -244,7 +248,6 @@ uv run ruff check .
 - Structured incident reports and evidence citations.
 - Authenticated, role-based approvals.
 - LangSmith tracing and agent evaluation datasets.
-- Background workers and asynchronous investigation execution.
 - Docker-based deployment to AWS ECS or Kubernetes.
 - CI/CD pipelines and production monitoring.
 
@@ -271,13 +274,17 @@ IncidentPilot exposes a FastAPI backend for creating, investigating, and reviewi
 | GET | `/api/v1/incidents/{id}` | Retrieve incident details |
 | GET | `/api/v1/incidents/{id}/state` | Retrieve LangGraph execution state |
 | POST | `/api/v1/incidents/{id}/decision` | Approve or reject a remediation proposal |
+| POST | `/api/v1/incidents/{id}/retry` | Try a failed investigation again |
+| GET | `/health` | The process is running |
+| GET | `/ready` | The database and worker are available |
 
 ### Running the API
 
 Start PostgreSQL:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
+uv run python -m app.db.migrate
 ```
 
 Start FastAPI:
@@ -302,7 +309,14 @@ Open `http://localhost:5173` and enter the `API_KEY` value from your `.env`.
 
 Protected endpoints require an `X-API-Key` header matching the locally configured `API_KEY`.
 
-**Development limitations:** Background investigations currently run inside the API process. Approval identities are not independently authenticated, and approved remediation actions are recorded but not executed. This implementation must not be exposed as a public production service without additional security and reliability controls.
+### How investigations run
+
+The API process also runs a worker that takes incidents from a queue in
+PostgreSQL. You can run several copies of the API: each incident has one worker at
+a time. If a worker stops, another one continues from the last saved step. Errors
+are retried up to `worker.max_attempts` times.
+
+**Development limitations:** Approval identities are not independently authenticated, and approved remediation actions are recorded but not executed. This implementation must not be exposed as a public production service without additional security and reliability controls.
 
 ## Contributing
 

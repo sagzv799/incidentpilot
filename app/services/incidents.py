@@ -1,12 +1,17 @@
 
-import logging
+from datetime import timedelta
 
 from langgraph.types import Command
-from sqlalchemy import select, update
+from sqlalchemy import case, or_, select, update
 
-from app.db.models import Incident
+from app.db.models import Incident, utcnow
 
-logger = logging.getLogger(__name__)
+# Statuses that mean a worker has something to do.
+ACTIVE = ("pending", "investigating", "resuming")
+
+
+def _owned(incident_id: str, worker_id: str):
+    return Incident.id == incident_id, Incident.lease_owner == worker_id
 
 
 class IncidentService:
@@ -56,129 +61,181 @@ class IncidentService:
             )
             return result.scalars().all()
 
-    async def set_status(
-        self,
-        incident_id: str,
-        status: str,
-        error_message: str | None = None,
-    ):
-        async with self.session_factory() as session:
-            incident = await session.get(
-                Incident,
-                incident_id,
-            )
-
-            if incident is None:
-                raise ValueError("Incident not found")
-
-            incident.status = status
-            incident.error_message = error_message
-            await session.commit()
-
-    async def claim_status(
-        self,
-        incident_id: str,
-        expected: str,
-        new_status: str,
-    ) -> bool:
-        # Atomic conditional update prevents two requests
-        # from claiming the same status transition.
-        async with self.session_factory() as session:
-            result = await session.execute(
-                update(Incident)
-                .where(
-                    Incident.id == incident_id,
-                    Incident.status == expected,
-                )
-                .values(status=new_status)
-                .returning(Incident.id)
-            )
-            claimed = result.scalar_one_or_none()
-            await session.commit()
-            return claimed is not None
-
-    async def sync_graph_result(
-        self,
-        incident_id: str,
-    ):
-        snapshot = await self.graph.aget_state(
-            self.config(incident_id)
-        )
-
-        if snapshot.next:
-            next_status = (
-                "awaiting_approval"
-                if any(task.interrupts for task in snapshot.tasks)
-                else "paused"
-            )
-        else:
-            next_status = snapshot.values.get(
-                "status",
-                "completed",
-            )
-
-        await self.set_status(
-            incident_id,
-            next_status,
-        )
-
-    async def run_investigation(
-        self,
-        incident_id: str,
-        service_name: str,
-        description: str = "",
-    ):
-        try:
-            initial_state = {
-                "incident_id": incident_id,
-                "service_name": service_name,
-                "description": description,
-                "findings": [],
-                "rounds": 0,
-                "status": "new",
-            }
-
-            await self.graph.ainvoke(
-                initial_state,
-                config=self.config(incident_id),
-            )
-
-            await self.sync_graph_result(incident_id)
-
-        except Exception as exc:
-            logger.exception(
-                "Investigation failed: %s",
-                incident_id,
-            )
-            await self.set_status(
-                incident_id,
-                "failed",
-                str(exc)[:1000],
-            )
-
-    async def resume_investigation(
+    async def submit_decision(
         self,
         incident_id: str,
         decision: dict,
-    ):
-        try:
+    ) -> bool:
+        """Queue a decision. False if someone else decided first."""
+        return await self._update(
+            Incident.id == incident_id,
+            Incident.status == "awaiting_approval",
+            status="resuming",
+            decision=decision,
+            attempts=0,
+            lease_owner=None,
+            lease_until=None,
+        )
+
+    async def retry(self, incident_id: str) -> bool:
+        """Queue a failed incident again. False if it hasn't failed."""
+        return await self._update(
+            Incident.id == incident_id,
+            Incident.status == "failed",
+            status=case(
+                (Incident.decision.is_(None), "pending"),
+                else_="resuming",
+            ),
+            error_message=None,
+            attempts=0,
+            lease_owner=None,
+            lease_until=None,
+        )
+
+    async def claim_next(
+        self,
+        worker_id: str,
+        lease_seconds: float,
+        max_attempts: int,
+    ) -> Incident | None:
+        now = utcnow()
+        async with self.session_factory() as session:
+            incident = await session.scalar(
+                select(Incident)
+                .where(
+                    Incident.status.in_(ACTIVE),
+                    or_(
+                        Incident.lease_until.is_(None),
+                        Incident.lease_until < now,
+                    ),
+                )
+                .order_by(Incident.created_at)
+                .limit(1)
+                # Two workers never pick the same row.
+                .with_for_update(skip_locked=True)
+            )
+            if incident is None:
+                return None
+
+            if incident.attempts >= max_attempts:
+                # Every attempt ended without reporting an error, so the
+                # incident may be crashing its worker.
+                incident.status = "failed"
+                incident.error_message = (
+                    f"Stopped after {incident.attempts} interrupted attempts"
+                )
+                incident.lease_owner = None
+                incident.lease_until = None
+            else:
+                if incident.status == "pending":
+                    incident.status = "investigating"
+                incident.attempts += 1
+                incident.lease_owner = worker_id
+                incident.lease_until = now + timedelta(seconds=lease_seconds)
+
+            await session.commit()
+            await session.refresh(incident)
+            claimed = incident.lease_owner == worker_id
+
+        if claimed:
+            return incident
+        return await self.claim_next(worker_id, lease_seconds, max_attempts)
+
+    async def renew(
+        self, incident_id: str, worker_id: str, lease_seconds: float
+    ) -> bool:
+        return await self._update(
+            *_owned(incident_id, worker_id),
+            lease_until=utcnow() + timedelta(seconds=lease_seconds),
+        )
+
+    async def release(self, incident_id: str, worker_id: str) -> bool:
+        """Hand work back without counting it as a failed attempt."""
+        return await self._update(
+            *_owned(incident_id, worker_id),
+            attempts=Incident.attempts - 1,
+            lease_owner=None,
+            lease_until=None,
+        )
+
+    async def finish(
+        self, incident_id: str, worker_id: str, status: str
+    ) -> bool:
+        return await self._update(
+            *_owned(incident_id, worker_id),
+            status=status,
+            decision=None,
+            error_message=None,
+            attempts=0,
+            lease_owner=None,
+            lease_until=None,
+        )
+
+    async def record_failure(
+        self,
+        incident_id: str,
+        worker_id: str,
+        error: Exception,
+        max_attempts: int,
+        retry_seconds: float,
+    ) -> bool:
+        gave_up = Incident.attempts >= max_attempts
+        return await self._update(
+            *_owned(incident_id, worker_id),
+            status=case((gave_up, "failed"), else_=Incident.status),
+            error_message=f"{type(error).__name__}: {error}"[:1000],
+            lease_owner=None,
+            lease_until=case(
+                (gave_up, None),
+                else_=utcnow() + timedelta(seconds=retry_seconds),
+            ),
+        )
+
+    async def _update(self, *conditions, **values) -> bool:
+        async with self.session_factory() as session:
+            result = await session.execute(
+                update(Incident)
+                .where(*conditions)
+                .values(updated_at=utcnow(), **values)
+                .returning(Incident.id)
+            )
+            changed = result.scalar_one_or_none()
+            await session.commit()
+            return changed is not None
+
+    async def advance(self, incident: Incident) -> str:
+        """Run the workflow until it finishes or needs a person.
+
+        Continues from the last checkpoint if an earlier attempt was cut off.
+        """
+        config = self.config(incident.id)
+        snapshot = await self.graph.aget_state(config)
+        waiting = any(task.interrupts for task in snapshot.tasks)
+
+        if not snapshot.values:
             await self.graph.ainvoke(
-                Command(resume=decision),
-                config=self.config(incident_id),
+                {
+                    "incident_id": incident.id,
+                    "service_name": incident.service_name,
+                    "description": incident.description,
+                    "findings": [],
+                    "rounds": 0,
+                    "status": "new",
+                },
+                config=config,
             )
+        elif waiting and incident.decision is not None:
+            await self.graph.ainvoke(
+                Command(resume=incident.decision),
+                config=config,
+            )
+        elif snapshot.next and not waiting:
+            await self.graph.ainvoke(None, config=config)
 
-            await self.sync_graph_result(incident_id)
-
-        except Exception as exc:
-            logger.exception(
-                "Resume failed: %s",
-                incident_id,
-            )
-            await self.set_status(
-                incident_id,
-                "failed",
-                str(exc)[:1000],
-            )
+        snapshot = await self.graph.aget_state(config)
+        if any(task.interrupts for task in snapshot.tasks):
+            return "awaiting_approval"
+        return snapshot.values.get("status", "completed")
 
     async def get_graph_state(self, incident_id: str):
         snapshot = await self.graph.aget_state(

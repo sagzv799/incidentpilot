@@ -2,7 +2,6 @@ import logging
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     HTTPException,
     Request,
@@ -54,7 +53,6 @@ async def list_services():
 )
 async def create_incident(
     payload: IncidentCreate,
-    background_tasks: BackgroundTasks,
     request: Request,
 ):
     service = service_from(request)
@@ -62,13 +60,6 @@ async def create_incident(
     incident_id = await service.create_incident(
         service_name=payload.service_name,
         description=payload.description,
-    )
-
-    background_tasks.add_task(
-        service.run_investigation,
-        incident_id,
-        payload.service_name,
-        payload.description,
     )
 
     return await service.get_incident(incident_id)
@@ -131,7 +122,6 @@ async def get_incident_state(
 async def submit_decision(
     incident_id: str,
     payload: DecisionRequest,
-    background_tasks: BackgroundTasks,
     request: Request,
 ):
     service = service_from(request)
@@ -166,33 +156,50 @@ async def submit_decision(
             detail="No pending approval interrupt",
         )
 
-    # Atomically claim the approval transition.
-    claimed = await service.claim_status(
-        incident_id,
-        expected="awaiting_approval",
-        new_status="resuming",
-    )
-
-    if not claimed:
-        raise HTTPException(
-            status_code=409,
-            detail="Approval already being processed",
-        )
-
     decision = {
         "approved": payload.decision == "approve",
         "reviewer": payload.reviewer,
         "reason": payload.reason,
     }
 
-    background_tasks.add_task(
-        service.resume_investigation,
-        incident_id,
-        decision,
-    )
+    # Only one of two simultaneous decisions succeeds.
+    if not await service.submit_decision(
+        incident_id, decision
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Approval already being processed",
+        )
 
     return {
         "incident_id": incident_id,
         "status": "resuming",
         "message": "Decision accepted for processing",
     }
+
+
+@router.post(
+    "/incidents/{incident_id}/retry",
+    response_model=IncidentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_incident(
+    incident_id: str,
+    request: Request,
+):
+    """Try a failed investigation again from its last checkpoint."""
+    service = service_from(request)
+
+    if await service.get_incident(incident_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found",
+        )
+
+    if not await service.retry(incident_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Only failed incidents can be retried",
+        )
+
+    return await service.get_incident(incident_id)
