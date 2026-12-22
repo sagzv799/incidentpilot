@@ -1,5 +1,6 @@
 """Builds the investigation graph shared by the API and the command line."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,17 @@ from app.graphs.supervisor_graph import build_supervisor_graph
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def telemetry_environment() -> dict[str, str]:
+    # MCP passes almost no environment to a server unless told to.
+    env = dict(os.environ)
+    if path := env.get("INCIDENTPILOT_CONFIG"):
+        # The server runs in another folder, so a relative path would break.
+        env["INCIDENTPILOT_CONFIG"] = str(Path(path).resolve())
+    for secret in ("OPENAI_API_KEY", "DATABASE_URL", "API_KEY"):
+        env.pop(secret, None)
+    return env
+
+
 async def load_tools():
     client = MultiServerMCPClient({
         "telemetry": {
@@ -19,6 +31,7 @@ async def load_tools():
             "command": sys.executable,
             "args": ["-m", "app.mcp.server"],
             "cwd": str(PROJECT_ROOT),
+            "env": telemetry_environment(),
         }
     })
     return await client.get_tools()

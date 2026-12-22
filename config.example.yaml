@@ -24,3 +24,26 @@ remediation_actions:
     description: Restart the service. Disruptive, so it needs strong evidence.
   - name: no_action
     description: Take no action, because the evidence doesn't support one.
+
+# Where metrics and logs come from. Without this section, IncidentPilot uses
+# simulated services, so you can try it before connecting anything.
+# telemetry:
+#   lookback_minutes: 60
+#   # Limit investigations to these services. Empty means any service.
+#   services: [checkout-api, payment-api]
+#   prometheus:
+#     url: http://prometheus:9090
+#     # Set a token with TELEMETRY__PROMETHEUS__TOKEN, not here.
+#     # $service is replaced with the service name. These replace the defaults.
+#     queries:
+#       error_rate_percent: >-
+#         100 * sum(rate(http_requests_total{service="$service",status=~"5.."}[5m]))
+#         / sum(rate(http_requests_total{service="$service"}[5m]))
+#   loki:
+#     url: http://loki:3100
+#     # For multi-tenant Loki:
+#     # headers: {X-Scope-OrgID: my-team}
+#     query: '{service="$service"} |~ "(?i)(error|warn|exception|timeout)"'
+#     max_lines: 100
+#     # Common secrets are removed already. Add your own patterns:
+#     # redact_patterns: ['cust_[0-9]+']

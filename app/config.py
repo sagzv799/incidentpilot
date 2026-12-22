@@ -6,12 +6,13 @@ environment and shareable choices in YAML.
 """
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -59,6 +60,71 @@ class InvestigationSettings(BaseModel):
     max_rounds: int = Field(default=2, ge=1, le=10)
 
 
+class BackendSettings(BaseModel):
+    """Connection to one telemetry backend."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: HttpUrl
+    token: SecretStr | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
+# These expect a `service` label. Change them to match your metric names.
+DEFAULT_QUERIES = {
+    "requests_per_second": (
+        'sum(rate(http_requests_total{service="$service"}[5m]))'
+    ),
+    "error_rate_percent": (
+        '100 * sum(rate(http_requests_total{service="$service",status=~"5.."}[5m]))'
+        ' / sum(rate(http_requests_total{service="$service"}[5m]))'
+    ),
+    "latency_p95_seconds": (
+        "histogram_quantile(0.95, sum by (le) "
+        '(rate(http_request_duration_seconds_bucket{service="$service"}[5m])))'
+    ),
+}
+
+
+class PrometheusSettings(BackendSettings):
+    service_label: str = Field(default="service", pattern=r"^[a-zA-Z_]\w*$")
+    queries: dict[str, str] = Field(
+        default_factory=lambda: dict(DEFAULT_QUERIES), min_length=1
+    )
+
+
+class LokiSettings(BackendSettings):
+    query: str = (
+        '{service="$service"} |~ "(?i)(error|warn|exception|fatal|panic|timeout)"'
+    )
+    max_lines: int = Field(default=100, ge=1, le=1000)
+    redact_patterns: list[str] = Field(default_factory=list)
+
+    @field_validator("redact_patterns")
+    @classmethod
+    def valid_patterns(cls, patterns: list[str]) -> list[str]:
+        for pattern in patterns:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"invalid pattern {pattern!r}: {exc}") from exc
+        return patterns
+
+
+class TelemetrySettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prometheus: PrometheusSettings | None = None
+    loki: LokiSettings | None = None
+    services: list[str] = Field(default_factory=list)
+    lookback_minutes: int = Field(default=60, ge=5, le=1440)
+    timeout_seconds: float = Field(default=15, gt=0, le=120)
+
+    @property
+    def is_demo(self) -> bool:
+        return self.prometheus is None and self.loki is None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -84,6 +150,7 @@ class Settings(BaseSettings):
     investigation: InvestigationSettings = Field(
         default_factory=InvestigationSettings
     )
+    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     remediation_actions: list[RemediationAction] = Field(
         default_factory=lambda: list(DEFAULT_ACTIONS), min_length=1
     )

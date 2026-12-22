@@ -1,42 +1,56 @@
+from functools import lru_cache
+from typing import Any
+
 from mcp.server import FastMCP
 
-from app.mcp.data import LOGS, SERVICES
+from app.config import get_settings
+from app.telemetry.base import (
+    LogsSource,
+    MetricsSource,
+    TelemetryError,
+    check_service_name,
+)
+from app.telemetry.factory import build_logs, build_metrics
 
 mcp = FastMCP("IncidentPilot Telemetry")
 
+
+@lru_cache
+def sources() -> tuple[MetricsSource, LogsSource]:
+    telemetry = get_settings().telemetry
+    return build_metrics(telemetry), build_logs(telemetry)
+
+
 @mcp.tool()
-def list_services() -> list[str]:
+async def list_services() -> list[str]:
     """List services available for investigation."""
-    return list(SERVICES.keys())
+    allowed = get_settings().telemetry.services
+    return allowed or await sources()[0].list_services()
+
 
 @mcp.tool()
-def get_service_metrics(service_name: str) -> dict:
-    """Retrieve error rate, latency, CPU and status
-       for a named microservice.
-    """
-    metrics = SERVICES.get(service_name)
+async def get_service_metrics(service_name: str) -> dict[str, Any]:
+    """Retrieve recent metrics, such as error rate and latency, for a service."""
+    try:
+        service = check_service_name(
+            service_name, get_settings().telemetry.services
+        )
+        return {"service": service, **await sources()[0].metrics(service)}
+    except TelemetryError as exc:
+        return {"error": str(exc)}
 
-    if not metrics:
-        return {"error": "Service not found"}
-
-    return {
-        "service": service_name,
-        **metrics
-    }
 
 @mcp.tool()
-def get_service_logs(service_name: str) -> dict:
-    """Retrieve recent application logs for
-    a named microservice.
-    """
+async def get_service_logs(service_name: str) -> dict[str, Any]:
+    """Retrieve recent application logs for a service."""
+    try:
+        service = check_service_name(
+            service_name, get_settings().telemetry.services
+        )
+        return {"service": service, **await sources()[1].logs(service)}
+    except TelemetryError as exc:
+        return {"error": str(exc)}
 
-    if service_name not in LOGS:
-        return {"error": "Service not found"}
-
-    return {
-        "service": service_name,
-        "logs": LOGS[service_name]
-    }
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")

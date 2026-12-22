@@ -14,15 +14,19 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [serviceName, setServiceName] = useState(
-    "checkout-api"
-  );
+  const [serviceName, setServiceName] = useState("");
   const [description, setDescription] = useState("");
 
   const incidents = useQuery({
     queryKey: ["incidents"],
     queryFn: incidentApi.list,
     refetchInterval: 3000,
+  });
+
+  const services = useQuery({
+    queryKey: ["services"],
+    queryFn: incidentApi.services,
+    staleTime: 60_000,
   });
 
   const create = useMutation({
@@ -95,23 +99,23 @@ export default function Dashboard() {
         >
           <label htmlFor="service">Service</label>
 
-          <select
+          <input
             id="service"
+            list="known-services"
+            required
+            maxLength={120}
             value={serviceName}
             onChange={(e) =>
               setServiceName(e.target.value)
             }
-          >
-            <option value="checkout-api">
-              checkout-api
-            </option>
-            <option value="payment-api">
-              payment-api
-            </option>
-            <option value="inventory-api">
-              inventory-api
-            </option>
-          </select>
+            placeholder="Choose or type a service"
+          />
+
+          <datalist id="known-services">
+            {services.data?.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
 
           <label htmlFor="description">
             Incident description

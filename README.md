@@ -18,8 +18,7 @@ The project is being developed incrementally, with an emphasis on scalable archi
 ### MCP Integration
 - Independent MCP server exposing operational tools.
 - Tool discovery and invocation through LangChain MCP adapters.
-- Simulated microservice metrics and application logs.
-- Extensible architecture for connecting external observability platforms.
+- Metrics from Prometheus and logs from Loki, with simulated data for trying it out.
 
 ### Persistent Agent Workflows
 - PostgreSQL-backed LangGraph checkpointing.
@@ -96,8 +95,9 @@ incidentpilot/
 │   ├── api/         # FastAPI routes, schemas, API key check
 │   ├── db/          # SQLAlchemy models and sessions
 │   ├── graphs/      # LangGraph workflows and command-line runners
-│   ├── mcp/         # MCP server and simulated telemetry
-│   └── services/    # Incident lifecycle
+│   ├── mcp/         # MCP server and simulated data
+│   ├── services/    # Incident lifecycle
+│   └── telemetry/   # Prometheus, Loki and simulated sources
 ├── frontend/        # React dashboard
 ├── tests/
 ├── compose.yaml     # Local PostgreSQL
@@ -156,9 +156,24 @@ You can change:
 - the model, including any server with an OpenAI-compatible API (Ollama, vLLM)
 - the actions IncidentPilot may propose
 - how many investigation rounds it may run
+- where metrics and logs come from
 
 Environment variables override the file. Use `__` for nested settings, such as
 `INVESTIGATION__MAX_ROUNDS=3`.
+
+#### Connect your telemetry
+
+IncidentPilot starts with simulated services. To use real data, fill in the
+`telemetry` section of your configuration file:
+
+- **Prometheus**, or anything with its query API, such as Mimir or Thanos
+- **Loki** for logs
+
+Access is read-only. The default queries expect a `service` label and common HTTP
+metric names, so check them against your own metrics.
+
+Metrics and log lines go to your model provider. Common secrets are removed from
+log lines first, but pattern matching can miss some.
 
 ### 4. Start PostgreSQL
 
@@ -224,7 +239,7 @@ uv run ruff check .
 
 ## Planned Enhancements
 
-- Real observability integrations with monitoring and logging platforms.
+- More telemetry sources, such as Datadog and CloudWatch.
 - Historical incident analysis using retrieval-augmented generation.
 - Structured incident reports and evidence citations.
 - Authenticated, role-based approvals.
@@ -237,7 +252,6 @@ uv run ruff check .
 
 IncidentPilot is currently an educational, development-stage implementation.
 
-- Operational data is simulated.
 - AI-generated remediation is not automatically executed.
 - CLI-provided reviewer identities are not authenticated.
 - Production authorization, tenant isolation, and audit controls remain future work.
@@ -253,6 +267,7 @@ IncidentPilot exposes a FastAPI backend for creating, investigating, and reviewi
 |---|---|---|
 | POST | `/api/v1/incidents` | Create an incident and schedule investigation |
 | GET | `/api/v1/incidents` | List recent incidents |
+| GET | `/api/v1/services` | List known services |
 | GET | `/api/v1/incidents/{id}` | Retrieve incident details |
 | GET | `/api/v1/incidents/{id}/state` | Retrieve LangGraph execution state |
 | POST | `/api/v1/incidents/{id}/decision` | Approve or reject a remediation proposal |

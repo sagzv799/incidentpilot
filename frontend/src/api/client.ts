@@ -52,6 +52,10 @@ async function request<T>(
 }
 
 export const incidentApi = {
+  services(): Promise<string[]> {
+    return request("/services");
+  },
+
   list(): Promise<Incident[]> {
     return request("/incidents");
   },

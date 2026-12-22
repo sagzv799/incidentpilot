@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -14,6 +16,11 @@ from app.api.schemas import (
     IncidentStateResponse,
 )
 from app.api.security import require_api_key
+from app.config import get_settings
+from app.telemetry.base import TelemetryError
+from app.telemetry.factory import build_metrics
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1",
@@ -23,6 +30,21 @@ router = APIRouter(
 
 def service_from(request: Request):
     return request.app.state.incident_service
+
+
+@router.get("/services", response_model=list[str])
+async def list_services():
+    """Services to suggest. Others may still be investigated."""
+    telemetry = get_settings().telemetry
+    if telemetry.services:
+        return telemetry.services
+    try:
+        services = await build_metrics(telemetry).list_services()
+    except TelemetryError as exc:
+        # The name can still be typed in.
+        logger.warning("Could not list services: %s", exc)
+        return []
+    return sorted(services)[:500]
 
 
 @router.post(
@@ -46,6 +68,7 @@ async def create_incident(
         service.run_investigation,
         incident_id,
         payload.service_name,
+        payload.description,
     )
 
     return await service.get_incident(incident_id)

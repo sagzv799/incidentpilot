@@ -134,7 +134,7 @@ def test_sequential_investigation():
     asyncio.run(run())
 
 
-def test_no_tasks_ends_investigation():
+def test_evidence_is_gathered_even_if_planner_picks_nothing():
     async def run():
         planner = FakePlanner([
             InvestigationPlan(
@@ -143,8 +143,8 @@ def test_no_tasks_ends_investigation():
             )
         ])
 
-        metrics = FakeAgent("Unused")
-        logs = FakeAgent("Unused")
+        metrics = FakeAgent("Errors elevated")
+        logs = FakeAgent("Database timeouts")
         model = FakeModel()
 
         graph = build_supervisor_graph(
@@ -161,9 +161,8 @@ def test_no_tasks_ends_investigation():
             "rounds": 0,
         })
 
-        assert result["status"] == "insufficient_evidence"
-        assert metrics.calls == 0
-        assert logs.calls == 0
-        assert model.calls == 0
+        assert result["status"] == "completed"
+        assert metrics.calls == 1
+        assert logs.calls == 1
 
     asyncio.run(run())
