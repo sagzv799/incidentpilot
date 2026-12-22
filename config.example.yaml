@@ -1,0 +1,26 @@
+# Optional settings for your organization. Copy this file, edit it, and point
+# INCIDENTPILOT_CONFIG at the copy. Environment variables override these values.
+# Keep secrets (API keys, database passwords) in the environment, not here.
+
+openai_model: gpt-4.1-mini
+
+# Any server with an OpenAI-compatible API works, such as Ollama or vLLM:
+# openai_base_url: http://localhost:11434/v1
+# Some servers support only one of json_schema, function_calling or json_mode:
+# openai_structured_output: json_schema
+
+investigation:
+  # How many times the supervisor may send out specialists (1-10).
+  max_rounds: 2
+
+# The only actions IncidentPilot may propose. It never runs them.
+# This list replaces the built-in one.
+remediation_actions:
+  - name: investigate_database_pool
+    description: Check database connection pool usage and limits.
+  - name: review_recent_deployments
+    description: Compare the start of the incident with recent releases.
+  - name: restart_service
+    description: Restart the service. Disruptive, so it needs strong evidence.
+  - name: no_action
+    description: Take no action, because the evidence doesn't support one.

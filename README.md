@@ -101,6 +101,7 @@ incidentpilot/
 ├── frontend/        # React dashboard
 ├── tests/
 ├── compose.yaml     # Local PostgreSQL
+├── config.example.yaml
 └── .env.example
 ```
 
@@ -141,11 +142,23 @@ DATABASE_URL=postgresql://incidentpilot:local_dev_password@localhost:5432/incide
 API_KEY=change_me_to_a_long_random_string
 ```
 
-`OPENAI_API_KEY` is required for the agents. `API_KEY` is only needed for the REST API, which expects it in the `X-API-Key` header.
+`OPENAI_API_KEY` is required for the agents. `API_KEY` is only needed for the REST API, which expects it in the `X-API-Key` header. Generate one with `openssl rand -hex 32`; the API refuses to start with the placeholder.
 
 The database credentials shown are intended only for local development and must match your Docker Compose configuration.
 
 Never commit `.env` or API credentials.
+
+#### Customize it
+
+Copy `config.example.yaml`, edit it, and set `INCIDENTPILOT_CONFIG` to its path.
+You can change:
+
+- the model, including any server with an OpenAI-compatible API (Ollama, vLLM)
+- the actions IncidentPilot may propose
+- how many investigation rounds it may run
+
+Environment variables override the file. Use `__` for nested settings, such as
+`INVESTIGATION__MAX_ROUNDS=3`.
 
 ### 4. Start PostgreSQL
 
@@ -216,7 +229,6 @@ uv run ruff check .
 - Structured incident reports and evidence citations.
 - Authenticated, role-based approvals.
 - LangSmith tracing and agent evaluation datasets.
-- Configurable model providers, including locally hosted open-weight models.
 - Background workers and asynchronous investigation execution.
 - Docker-based deployment to AWS ECS or Kubernetes.
 - CI/CD pipelines and production monitoring.

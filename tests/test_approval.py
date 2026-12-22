@@ -48,7 +48,7 @@ class FakeModel:
             content="Database connection pool exhaustion."
         )
 
-    def with_structured_output(self, schema):
+    def with_structured_output(self, schema, **kwargs):
         return FakeRemediationPlanner()
 
 

@@ -1,17 +1,11 @@
-import os
-
 from langchain.agents import create_agent
-from langchain_openai import ChatOpenAI
+
+from app.agents.model import build_model
+from app.config import Settings, get_settings
 
 
-def build_agents(tools: list):
-    model = ChatOpenAI(
-        model=os.getenv(
-            "OPENAI_MODEL",
-            "gpt-4.1-mini"
-        ),
-        temperature=0
-    )
+def build_agents(tools: list, settings: Settings | None = None):
+    model = build_model(settings or get_settings())
     metrics_tools = [
         tool for tool in tools
         if tool.name == "get_service_metrics"

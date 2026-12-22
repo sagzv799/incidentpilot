@@ -2,7 +2,6 @@ import asyncio
 import json
 import sys
 
-from dotenv import load_dotenv
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from app.agents.investigator import PROJECT_ROOT
@@ -11,8 +10,6 @@ from app.graphs.workflow import build_workflow
 
 
 async def main():
-    load_dotenv()
-
     client = MultiServerMCPClient({
         "telemetry": {
             "transport": "stdio",

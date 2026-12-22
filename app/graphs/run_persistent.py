@@ -2,19 +2,12 @@
 import argparse
 import asyncio
 import json
-import os
-import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
-from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
 
-from app.agents.specialists import build_agents
-from app.graphs.supervisor_graph import build_supervisor_graph
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from app.config import get_settings
+from app.runtime import create_investigation_graph
 
 
 def thread_config(incident_id: str):
@@ -23,31 +16,6 @@ def thread_config(incident_id: str):
             "thread_id": incident_id
         }
     }
-
-
-async def create_graph(checkpointer):
-    client = MultiServerMCPClient({
-        "telemetry": {
-            "transport": "stdio",
-            "command": sys.executable,
-            "args": ["-m", "app.mcp.server"],
-            "cwd": str(PROJECT_ROOT),
-        }
-    })
-
-    tools = await client.get_tools()
-
-    model, metrics_agent, logs_agent = (
-        build_agents(tools)
-    )
-
-    return build_supervisor_graph(
-        model=model,
-        metrics_agent=metrics_agent,
-        logs_agent=logs_agent,
-        checkpointer=checkpointer,
-        enable_approval=True,
-    )
 
 
 def print_result(result):
@@ -68,8 +36,6 @@ def print_result(result):
 
 
 async def main():
-    load_dotenv()
-
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(
         dest="command",
@@ -109,7 +75,8 @@ async def main():
 
     args = parser.parse_args()
 
-    db_url = os.environ["DATABASE_URL"]
+    settings = get_settings()
+    db_url = settings.require_database_url()
 
     async with AsyncPostgresSaver.from_conn_string(
         db_url
@@ -119,7 +86,9 @@ async def main():
         # In production, run migrations separately.
         await checkpointer.setup()
 
-        graph = await create_graph(checkpointer)
+        graph = await create_investigation_graph(
+            settings, checkpointer, enable_approval=True
+        )
 
         config = thread_config(args.incident_id)
 

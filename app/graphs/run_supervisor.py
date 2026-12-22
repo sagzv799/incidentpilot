@@ -1,43 +1,11 @@
 import asyncio
-import sys
 
-from dotenv import load_dotenv
-from langchain_mcp_adapters.client import MultiServerMCPClient
-
-from app.agents.investigator import PROJECT_ROOT
-from app.agents.specialists import build_agents
-from app.graphs.supervisor_graph import build_supervisor_graph
+from app.config import get_settings
+from app.runtime import create_investigation_graph
 
 
 async def main():
-    load_dotenv()
-
-    client = MultiServerMCPClient({
-        "telemetry": {
-            "transport": "stdio",
-            "command": sys.executable,
-            "args": ["-m", "app.mcp.server"],
-            "cwd": str(PROJECT_ROOT),
-        }
-    })
-
-    tools = await client.get_tools()
-
-    print("Available MCP tools")
-    for tool in tools:
-        print(f"  - {tool.name}")
-
-    # Reuse specialist agents
-    model, metrics_agent, logs_agent = build_agents(
-        tools
-    )
-
-    # Build the new supervisor workflow
-    graph = build_supervisor_graph(
-        model=model,
-        metrics_agent=metrics_agent,
-        logs_agent=logs_agent,
-    )
+    graph = await create_investigation_graph(get_settings())
 
     initial_state = {
         "incident_id": "INC-1002",

@@ -1,7 +1,9 @@
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
+
+from app.config import RemediationAction
 
 Specialty = Literal["metrics", "logs"]
 
@@ -54,12 +56,7 @@ class WorkerState(TypedDict):
 
 
 class RemediationProposal(BaseModel):
-    action: Literal[
-        "investigate_database_pool",
-        "review_recent_deployments",
-        "restart_service",
-        "no_action",
-    ]
+    action: str
 
     justification: str = Field(
         description="Evidence supporting this action"
@@ -69,6 +66,18 @@ class RemediationProposal(BaseModel):
 
     expected_outcome: str = Field(
         description="What this action should accomplish"
+    )
+
+
+def proposal_schema(
+    actions: list[RemediationAction],
+) -> type[RemediationProposal]:
+    """Limit the model's choice to the actions the organization configured."""
+    names: Any = Literal[tuple(action.name for action in actions)]
+    return create_model(
+        "RemediationProposal",
+        __base__=RemediationProposal,
+        action=(names, ...),
     )
 
 
