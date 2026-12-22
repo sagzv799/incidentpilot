@@ -1,0 +1,7 @@
+apiVersion: v2
+name: incidentpilot
+description: AI-assisted incident investigation with human approval
+type: application
+version: 0.1.0
+appVersion: "0.2.0"
+home: https://github.com/sagzv799/incidentpilot

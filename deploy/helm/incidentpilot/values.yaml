@@ -1,0 +1,39 @@
+image:
+  repository: ghcr.io/sagzv799/incidentpilot
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicas: 2
+
+# Required. A Secret you create, whose keys become environment variables:
+#   DATABASE_URL     PostgreSQL 14 or later (the chart doesn't install one)
+#   OPENAI_API_KEY   unless your model server needs no key
+#   API_KEY, or AUTH__OIDC__CLIENT_SECRET and AUTH__OIDC__SESSION_SECRET
+# Restart the Deployment after you change it.
+existingSecret: ""
+
+# Contents of the configuration file. See config.example.yaml. No secrets here.
+config: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: incidentpilot.example.com
+  # Name of a TLS Secret. Leave empty if something else handles HTTPS.
+  tlsSecret: ""
+
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {memory: 1Gi}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

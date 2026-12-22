@@ -13,6 +13,8 @@ venv/
 .env
 .env.*
 !.env.example
+deploy.env
+/config.yaml
 
 # IDE and OS
 .idea/
