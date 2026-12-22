@@ -1,4 +1,3 @@
-import os
 import secrets
 
 from fastapi import (
@@ -7,6 +6,8 @@ from fastapi import (
     status,
 )
 from fastapi.security import APIKeyHeader
+
+from app.config import get_settings
 
 api_key_header = APIKeyHeader(
     name="X-API-Key",
@@ -19,7 +20,7 @@ async def require_api_key(
         api_key_header
     ),
 ):
-    expected_key = os.environ["API_KEY"]
+    expected_key = get_settings().require_api_key()
 
     if (
         not provided_key

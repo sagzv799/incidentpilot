@@ -1,13 +1,22 @@
 
 import asyncio
-import os
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 
 from app.api.main import app
+from app.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def api_key(monkeypatch):
+    monkeypatch.setenv("API_KEY", "test-api-key")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def sample_incident(incident_id="test-123"):
@@ -26,8 +35,6 @@ def sample_incident(incident_id="test-123"):
 
 def test_api_requires_authentication():
     async def run():
-        os.environ["API_KEY"] = "test-api-key"
-
         transport = httpx.ASGITransport(app=app)
 
         async with httpx.AsyncClient(
@@ -45,8 +52,6 @@ def test_api_requires_authentication():
 
 def test_create_incident():
     async def run():
-        os.environ["API_KEY"] = "test-api-key"
-
         fake_service = SimpleNamespace(
             create_incident=AsyncMock(
                 return_value="test-123"

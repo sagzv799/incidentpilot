@@ -10,7 +10,6 @@ from app.graphs.supervisor_state import (
     WorkerState,
 )
 
-MAX_ROUNDS = 2
 AVAILABLE_SPECIALISTS = {"metrics", "logs"}
 
 
@@ -21,11 +20,14 @@ def build_supervisor_graph(
         planner=None,
         checkpointer=None,
         enable_approval=False,
+        max_rounds=2,
+        actions=None,
+        structured_output="json_schema",
 
 ):
     # Structured LLM decision maker
     planner = planner or model.with_structured_output(
-        InvestigationPlan
+        InvestigationPlan, method=structured_output
     )
 
     agents = {
@@ -48,7 +50,7 @@ def build_supervisor_graph(
         )
 
         # Hard budget, independent of LLM behavior
-        if rounds >= MAX_ROUNDS or not remaining:
+        if rounds >= max_rounds or not remaining:
             return {
                 "tasks": [],
                 "reasoning": "Investigation budget exhausted "
@@ -203,7 +205,9 @@ def build_supervisor_graph(
             plan_remediation,
             approval_gate,
             record_decision,
-        ) = build_approval_nodes(model)
+        ) = build_approval_nodes(
+            model, actions, structured_output
+        )
 
         graph.add_node(
             "plan_remediation",

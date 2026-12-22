@@ -1,14 +1,12 @@
 import asyncio
-import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 
-load_dotenv()
+from app.agents.model import build_model
+from app.config import get_settings
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,10 +31,7 @@ async def main():
         print(f"- {tool.name}")
 
     # 3. Configure our LLM
-    model = ChatOpenAI(
-        model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-        temperature=0
-    )
+    model = build_model(get_settings())
 
     # 4. Create the agent
     agent = create_agent(

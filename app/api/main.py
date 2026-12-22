@@ -1,40 +1,28 @@
-
-import os
-import sys
 from contextlib import (
     AsyncExitStack,
     asynccontextmanager,
 )
-from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
-from langchain_mcp_adapters.client import (
-    MultiServerMCPClient,
-)
 from langgraph.checkpoint.postgres.aio import (
     AsyncPostgresSaver,
 )
 
-from app.agents.specialists import build_agents
 from app.api.routes import router
+from app.config import get_settings
 from app.db.database import (
     Base,
     make_session_factory,
 )
-from app.graphs.supervisor_graph import (
-    build_supervisor_graph,
-)
+from app.runtime import create_investigation_graph
 from app.services.incidents import IncidentService
-
-load_dotenv()
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    database_url = os.environ["DATABASE_URL"]
+    settings = get_settings()
+    settings.require_api_key()
+    database_url = settings.require_database_url()
 
     # SQLAlchemy needs an async PostgreSQL dialect.
     sqlalchemy_url = database_url.replace(
@@ -64,28 +52,8 @@ async def lifespan(app: FastAPI):
 
             await checkpointer.setup()
 
-            # Discover MCP tools.
-            client = MultiServerMCPClient({
-                "telemetry": {
-                    "transport": "stdio",
-                    "command": sys.executable,
-                    "args": ["-m", "app.mcp.server"],
-                    "cwd": str(PROJECT_ROOT),
-                }
-            })
-
-            tools = await client.get_tools()
-
-            model, metrics_agent, logs_agent = (
-                build_agents(tools)
-            )
-
-            graph = build_supervisor_graph(
-                model=model,
-                metrics_agent=metrics_agent,
-                logs_agent=logs_agent,
-                checkpointer=checkpointer,
-                enable_approval=True,
+            graph = await create_investigation_graph(
+                settings, checkpointer, enable_approval=True
             )
 
             # Shared service available to API routes.
