@@ -11,6 +11,7 @@ from psycopg_pool import AsyncConnectionPool
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.api.dashboard import add_dashboard
 from app.api.routes import router
 from app.auth.oidc import build_router
 from app.config import ConfigurationError, Settings, get_settings
@@ -130,6 +131,8 @@ def create_app(
         app.include_router(
             build_router(oidc, public_url, oidc_client_options or {})
         )
+    # Last, because it answers every path that is left.
+    add_dashboard(app)
     return app
 
 

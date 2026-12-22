@@ -1,6 +1,6 @@
 [project]
 name = "incidentpilot"
-version = "0.1.0"
+version = "0.2.0"
 description = "AI-assisted incident investigation with human approval"
 readme = "README.md"
 license = "Apache-2.0"

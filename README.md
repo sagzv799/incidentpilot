@@ -50,7 +50,7 @@ The project is being developed incrementally, with an emphasis on scalable archi
 | Data validation | Pydantic |
 | Persistence | PostgreSQL |
 | Dependency management | uv |
-| Local infrastructure | Docker Compose |
+| Deployment | Docker Compose, Helm |
 | Testing | pytest |
 
 ## Architecture
@@ -106,12 +106,59 @@ incidentpilot/
 ├── frontend/        # React dashboard
 ├── migrations/      # Database changes
 ├── tests/
-├── compose.yaml     # Local PostgreSQL
+├── deploy/helm/     # Kubernetes chart
+├── compose.yaml     # PostgreSQL for development
+├── compose.deploy.yaml
+├── Dockerfile
 ├── config.example.yaml
 └── .env.example
 ```
 
+## Deploy it
+
+One container runs the dashboard, the API and the investigation worker. It needs
+PostgreSQL and access to a model.
+
+### On one server, with Docker Compose
+
+```bash
+git clone https://github.com/sagzv799/incidentpilot.git
+cd incidentpilot
+cp deploy.env.example deploy.env          # add your passwords and keys
+cp config.example.yaml config.yaml        # choose models, telemetry and sign-in
+docker compose --env-file deploy.env -f compose.deploy.yaml up -d --build --wait app
+```
+
+Open `http://localhost:8000` and sign in with your `API_KEY`. Only this computer can
+connect. To share it, put an HTTPS proxy in front and set `public_url`.
+
+To upgrade, run `git pull` and the last command again. Database changes are applied
+first. Back up the `postgres_data` volume before you upgrade.
+
+### On Kubernetes, with Helm
+
+Create a Secret with your database address and keys, then install the chart:
+
+```bash
+kubectl create secret generic incidentpilot-secrets \
+  --from-literal=DATABASE_URL='postgresql://user:password@host:5432/incidentpilot' \
+  --from-literal=OPENAI_API_KEY='...' \
+  --from-literal=API_KEY="$(openssl rand -hex 32)"
+
+helm install incidentpilot deploy/helm/incidentpilot \
+  --set existingSecret=incidentpilot-secrets \
+  --set image.repository=registry.example.com/incidentpilot \
+  --set image.tag=0.2.0
+```
+
+Until the first release is published, build the image with `docker build .` and push
+it to your own registry. Put the contents of your configuration file under `config`
+in a values file. See [values.yaml](deploy/helm/incidentpilot/values.yaml) for the
+ingress, replicas and other options.
+
 ## Getting Started
+
+These steps are for development.
 
 ### Prerequisites
 
@@ -294,8 +341,7 @@ uv run ruff check .
 - Historical incident analysis using retrieval-augmented generation.
 - Structured incident reports and evidence citations.
 - LangSmith tracing and agent evaluation datasets.
-- Docker-based deployment to AWS ECS or Kubernetes.
-- CI/CD pipelines and production monitoring.
+- Metrics about IncidentPilot itself.
 
 ## Security Considerations
 

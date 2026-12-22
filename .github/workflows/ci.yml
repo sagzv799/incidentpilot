@@ -49,3 +49,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Start the whole app with Compose
+        run: |
+          cp config.example.yaml config.yaml
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "API_KEY=$(openssl rand -hex 32)"
+            echo "OPENAI_API_KEY=not-used"
+          } > deploy.env
+          docker compose --env-file deploy.env -f compose.deploy.yaml up -d --build --wait app
+          curl --fail http://localhost:8000/ready
+          curl --fail http://localhost:8000/ | grep -q IncidentPilot
+      - name: Check the Helm chart
+        run: |
+          helm lint deploy/helm/incidentpilot --set existingSecret=test
+          helm template test deploy/helm/incidentpilot --set existingSecret=test --set ingress.enabled=true > /dev/null

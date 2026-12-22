@@ -50,3 +50,11 @@ If you change `app/db/models.py`, add a migration with
 
 By contributing, you agree that your contribution is licensed under the
 [Apache License 2.0](LICENSE).
+
+## Release a version
+
+1. Set the version in `pyproject.toml`, `app/api/main.py` and the chart's
+   `appVersion`.
+2. Push a matching tag, such as `v0.2.0`. A workflow publishes the image to the
+   GitHub Container Registry.
+3. After the first release, make the package public in its GitHub settings.

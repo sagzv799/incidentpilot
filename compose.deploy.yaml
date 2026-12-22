@@ -1,0 +1,55 @@
+# Runs IncidentPilot on one server. See "Deploy it" in the README.
+# compose.yaml is only the database for local development.
+name: incidentpilot-deploy
+
+x-app: &app
+  image: ${INCIDENTPILOT_IMAGE:-incidentpilot:local}
+  build: .
+  env_file: deploy.env
+  environment:
+    DATABASE_URL: postgresql://incidentpilot:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy.env}@postgres:5432/incidentpilot
+    INCIDENTPILOT_CONFIG: /etc/incidentpilot/config.yaml
+  volumes:
+    - ./config.yaml:/etc/incidentpilot/config.yaml:ro
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: incidentpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: incidentpilot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U incidentpilot -d incidentpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    command: ["python", "-m", "app.db.migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    # Only this computer can connect. Put an HTTPS proxy in front to share it.
+    ports: ["127.0.0.1:${PORT:-8000}:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  postgres_data:
