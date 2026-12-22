@@ -13,6 +13,15 @@ investigation:
   # How many times the supervisor may send out specialists (1-10).
   max_rounds: 2
 
+# Investigations started by Alertmanager. See the README to connect it.
+alerts:
+  # The alert label that holds the service name.
+  service_label: service
+  # Limits model costs if many alerts fire at once.
+  max_per_hour: 30
+  # Investigate an alert again if it is still firing after this long.
+  reopen_after_hours: 24
+
 worker:
   # Investigations each API process runs at once.
   concurrency: 4

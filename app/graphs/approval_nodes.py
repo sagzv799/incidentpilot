@@ -2,6 +2,7 @@
 from langgraph.types import interrupt
 
 from app.config import DEFAULT_ACTIONS
+from app.graphs.clock import current_time
 from app.graphs.supervisor_state import (
     ApprovalDecision,
     SupervisorState,
@@ -28,6 +29,7 @@ def build_approval_nodes(
     ):
         prompt = f"""
         You are a senior site reliability engineer.
+        {current_time()}
 
         Service: {state['service_name']}
 

@@ -19,6 +19,11 @@ from app.api.schemas import (
 )
 from app.auth.dependencies import Approver, Responder, Viewer, require
 from app.auth.roles import Role
+from app.services.alerts import (
+    AlertmanagerPayload,
+    AlertResult,
+    handle_alerts,
+)
 from app.telemetry.base import TelemetryError
 from app.telemetry.factory import build_metrics
 
@@ -237,3 +242,18 @@ async def list_audit_entries(
 ):
     """Newest first. For older entries, pass the last id as `before`."""
     return await service_from(request).list_audit_entries(before, limit)
+
+
+@router.post("/webhooks/alertmanager", response_model=AlertResult)
+async def receive_alerts(
+    payload: AlertmanagerPayload,
+    request: Request,
+    actor: Responder,
+):
+    """Start an investigation for each service with a firing alert."""
+    return await handle_alerts(
+        payload,
+        service_from(request),
+        request.app.state.settings.alerts,
+        actor,
+    )

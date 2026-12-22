@@ -2,7 +2,8 @@
 from datetime import timedelta
 
 from langgraph.types import Command
-from sqlalchemy import case, or_, select, update
+from sqlalchemy import case, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from app.auth.roles import Principal
 from app.db.models import AuditEntry, Incident, utcnow
@@ -63,6 +64,65 @@ class IncidentService:
             await session.refresh(incident)
 
             return incident.id
+
+    async def create_from_alert(
+        self,
+        service_name: str,
+        description: str,
+        actor: Principal,
+        alert_key: str,
+    ) -> str | None:
+        """None if another request just created an incident for this alert."""
+        async with self.session_factory() as session:
+            incident_id = await session.scalar(
+                insert(Incident)
+                .values(
+                    service_name=service_name,
+                    description=description,
+                    status="pending",
+                    alert_key=alert_key,
+                )
+                .on_conflict_do_nothing(index_elements=["alert_key"])
+                .returning(Incident.id)
+            )
+            if incident_id is not None:
+                session.add(_audit(
+                    actor, "incident.create", incident_id,
+                    service_name=service_name, source="alertmanager",
+                ))
+            await session.commit()
+            return incident_id
+
+    async def alert_is_open(
+        self, alert_key: str, reopen_after_hours: float
+    ) -> bool:
+        cutoff = utcnow() - timedelta(hours=reopen_after_hours)
+        await self._update(
+            Incident.alert_key == alert_key,
+            Incident.created_at < cutoff,
+            alert_key=None,
+        )
+        async with self.session_factory() as session:
+            return await session.scalar(
+                select(Incident.id).where(Incident.alert_key == alert_key)
+            ) is not None
+
+    async def close_alert(self, alert_key: str) -> bool:
+        return await self._update(
+            Incident.alert_key == alert_key, alert_key=None
+        )
+
+    async def count_recent_alerts(self) -> int:
+        async with self.session_factory() as session:
+            return await session.scalar(
+                select(func.count())
+                .select_from(AuditEntry)
+                .where(
+                    AuditEntry.at > utcnow() - timedelta(hours=1),
+                    AuditEntry.action == "incident.create",
+                    AuditEntry.details["source"].as_string() == "alertmanager",
+                )
+            ) or 0
 
     async def get_incident(self, incident_id: str):
         async with self.session_factory() as session:

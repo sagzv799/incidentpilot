@@ -57,6 +57,14 @@ class Incident(Base):
         nullable=True,
     )
 
+    # Set while the alert behind this incident is still firing.
+    alert_key: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
     # Which worker is handling this incident, and until when.
     attempts: Mapped[int] = mapped_column(
         Integer,
