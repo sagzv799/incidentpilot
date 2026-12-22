@@ -44,6 +44,11 @@ async def current_principal(
     request: Request,
     provided_key: Annotated[str | None, Security(api_key_header)] = None,
 ) -> Principal:
+    # Alertmanager and many other tools can only send a bearer token.
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if not provided_key and scheme.lower() == "bearer":
+        provided_key = token.strip()
+
     if provided_key:
         principal = principal_from_key(request.app.state.settings, provided_key)
         detail = "Invalid API key"

@@ -138,6 +138,17 @@ class WorkerSettings(BaseModel):
     lease_seconds: float = Field(default=60, ge=1, le=3600)
 
 
+class AlertSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The alert label that holds the service name.
+    service_label: str = Field(default="service", min_length=1)
+    # Limits model costs if many alerts fire at once.
+    max_per_hour: int = Field(default=30, ge=1, le=10_000)
+    # Investigate an alert again if it is still firing after this long.
+    reopen_after_hours: float = Field(default=24, gt=0, le=720)
+
+
 class ApiKey(BaseModel):
     """A key for automation. Only its hash is stored."""
 
@@ -200,6 +211,7 @@ class Settings(BaseSettings):
     investigation: InvestigationSettings = Field(
         default_factory=InvestigationSettings
     )
+    alerts: AlertSettings = Field(default_factory=AlertSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     remediation_actions: list[RemediationAction] = Field(

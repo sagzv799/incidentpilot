@@ -15,6 +15,10 @@ The project is being developed incrementally, with an emphasis on scalable archi
 - Iterative investigation with configurable execution limits.
 - Root-cause analysis based on collected evidence.
 
+### Alerts
+- Prometheus Alertmanager can start investigations automatically.
+- Repeated alerts are grouped into one incident, with an hourly limit on new ones.
+
 ### MCP Integration
 - Independent MCP server exposing operational tools.
 - Tool discovery and invocation through LangChain MCP adapters.
@@ -199,6 +203,26 @@ Your provider's groups decide each person's role:
   `AUTH__OIDC__SESSION_SECRET`.
 - Creating, deciding and retrying are saved to an audit log, at `GET /api/v1/audit`.
 
+#### Start investigations from alerts
+
+Add IncidentPilot as an Alertmanager receiver, with an API key that has the
+`responder` role:
+
+```yaml
+receivers:
+  - name: incidentpilot
+    webhook_configs:
+      - url: https://incidentpilot.example.com/api/v1/webhooks/alertmanager
+        send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /etc/alertmanager/incidentpilot-key
+```
+
+Each service with a firing alert gets one incident. Repeats of the same alert are
+ignored until it's resolved, so keep `send_resolved` on. Alerts need a `service`
+label; change `alerts.service_label` if yours has another name.
+
 ### 4. Start PostgreSQL
 
 ```bash
@@ -292,6 +316,7 @@ IncidentPilot exposes a FastAPI backend for creating, investigating, and reviewi
 |---|---|---|
 | POST | `/api/v1/incidents` | Create an incident and schedule investigation |
 | GET | `/api/v1/incidents` | List recent incidents |
+| POST | `/api/v1/webhooks/alertmanager` | Start investigations from alerts |
 | GET | `/api/v1/services` | List known services |
 | GET | `/api/v1/audit` | Read the audit log |
 | GET | `/api/v1/incidents/{id}` | Retrieve incident details |
@@ -330,7 +355,7 @@ npm run dev
 
 Open `http://localhost:5173` and enter the `API_KEY` value from your `.env`.
 
-Scripts send their key in the `X-API-Key` header.
+Scripts send their key in the `X-API-Key` header, or as a bearer token.
 
 ### How investigations run
 
