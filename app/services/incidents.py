@@ -4,10 +4,23 @@ from datetime import timedelta
 from langgraph.types import Command
 from sqlalchemy import case, or_, select, update
 
-from app.db.models import Incident, utcnow
+from app.auth.roles import Principal
+from app.db.models import AuditEntry, Incident, utcnow
 
 # Statuses that mean a worker has something to do.
 ACTIVE = ("pending", "investigating", "resuming")
+
+
+def _audit(
+    actor: Principal, action: str, incident_id: str, **details
+) -> AuditEntry:
+    return AuditEntry(
+        actor=actor.name[:255],
+        actor_kind=actor.kind,
+        action=action,
+        incident_id=incident_id,
+        details=details,
+    )
 
 
 def _owned(incident_id: str, worker_id: str):
@@ -31,6 +44,7 @@ class IncidentService:
         self,
         service_name: str,
         description: str,
+        actor: Principal,
     ):
         async with self.session_factory() as session:
             incident = Incident(
@@ -40,6 +54,11 @@ class IncidentService:
             )
 
             session.add(incident)
+            await session.flush()
+            session.add(_audit(
+                actor, "incident.create", incident.id,
+                service_name=service_name,
+            ))
             await session.commit()
             await session.refresh(incident)
 
@@ -65,11 +84,19 @@ class IncidentService:
         self,
         incident_id: str,
         decision: dict,
+        actor: Principal,
     ) -> bool:
         """Queue a decision. False if someone else decided first."""
         return await self._update(
             Incident.id == incident_id,
             Incident.status == "awaiting_approval",
+            audit=_audit(
+                actor,
+                "proposal.approve" if decision["approved"] else "proposal.reject",
+                incident_id,
+                reviewer=decision["reviewer"],
+                reason=decision["reason"],
+            ),
             status="resuming",
             decision=decision,
             attempts=0,
@@ -77,11 +104,12 @@ class IncidentService:
             lease_until=None,
         )
 
-    async def retry(self, incident_id: str) -> bool:
+    async def retry(self, incident_id: str, actor: Principal) -> bool:
         """Queue a failed incident again. False if it hasn't failed."""
         return await self._update(
             Incident.id == incident_id,
             Incident.status == "failed",
+            audit=_audit(actor, "incident.retry", incident_id),
             status=case(
                 (Incident.decision.is_(None), "pending"),
                 else_="resuming",
@@ -191,7 +219,16 @@ class IncidentService:
             ),
         )
 
-    async def _update(self, *conditions, **values) -> bool:
+    async def list_audit_entries(self, before: int | None, limit: int):
+        query = select(AuditEntry).order_by(AuditEntry.id.desc()).limit(limit)
+        if before is not None:
+            query = query.where(AuditEntry.id < before)
+        async with self.session_factory() as session:
+            return (await session.scalars(query)).all()
+
+    async def _update(
+        self, *conditions, audit: AuditEntry | None = None, **values
+    ) -> bool:
         async with self.session_factory() as session:
             result = await session.execute(
                 update(Incident)
@@ -200,6 +237,9 @@ class IncidentService:
                 .returning(Incident.id)
             )
             changed = result.scalar_one_or_none()
+            # Saved together, so no change goes unrecorded.
+            if changed is not None and audit is not None:
+                session.add(audit)
             await session.commit()
             return changed is not None
 

@@ -300,6 +300,15 @@ th {
   padding: 24px;
 }
 
+.button-link {
+  background: #2563eb;
+  border-radius: 8px;
+  color: white;
+  padding: 10px 15px;
+  text-align: center;
+  text-decoration: none;
+}
+
 .connect-card {
   width: min(440px, 100%);
   display: grid;

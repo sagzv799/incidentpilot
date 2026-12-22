@@ -5,6 +5,7 @@ named by `INCIDENTPILOT_CONFIG`, then the defaults below. Keep secrets in the
 environment and shareable choices in YAML.
 """
 
+import hashlib
 import os
 import re
 from functools import lru_cache
@@ -19,6 +20,8 @@ from pydantic_settings import (
     SettingsConfigDict,
     YamlConfigSettingsSource,
 )
+
+from app.auth.roles import Role
 
 PLACEHOLDER_API_KEY = "change_me_to_a_long_random_string"
 
@@ -135,6 +138,39 @@ class WorkerSettings(BaseModel):
     lease_seconds: float = Field(default=60, ge=1, le=3600)
 
 
+class ApiKey(BaseModel):
+    """A key for automation. Only its hash is stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    role: Role
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class OidcSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issuer: HttpUrl
+    client_id: str = Field(min_length=1)
+    client_secret: SecretStr
+    # Signs the session cookie. Every copy of the app needs the same value.
+    session_secret: SecretStr = Field(min_length=32)
+    session_hours: float = Field(default=8, gt=0, le=168)
+    scopes: str = "openid email profile"
+    groups_claim: str = "groups"
+    group_roles: dict[str, Role] = Field(default_factory=dict)
+    # The role for people in none of these groups. Empty means no access.
+    default_role: Role | None = None
+
+
+class AuthSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    oidc: OidcSettings | None = None
+    api_keys: list[ApiKey] = Field(default_factory=list)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -155,7 +191,11 @@ class Settings(BaseSettings):
     ] = "json_schema"
 
     database_url: SecretStr | None = None
+    # A single admin key, for trying the app or a small team.
     api_key: SecretStr | None = None
+    # The address people open in their browser.
+    public_url: HttpUrl = HttpUrl("http://localhost:5173")
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
     investigation: InvestigationSettings = Field(
         default_factory=InvestigationSettings
@@ -196,13 +236,28 @@ class Settings(BaseSettings):
             raise ConfigurationError("DATABASE_URL is not set.")
         return self.database_url.get_secret_value()
 
-    def require_api_key(self) -> str:
-        key = self.api_key.get_secret_value() if self.api_key else ""
-        if not key or key == PLACEHOLDER_API_KEY:
-            raise ConfigurationError(
-                "API_KEY is not set. Generate one with: openssl rand -hex 32"
+    def all_api_keys(self) -> list[ApiKey]:
+        keys = list(self.auth.api_keys)
+        if self.api_key is not None:
+            digest = hashlib.sha256(self.api_key.get_secret_value().encode())
+            keys.append(
+                ApiKey(name="API_KEY", role=Role.ADMIN, sha256=digest.hexdigest())
             )
-        return key
+        return keys
+
+    def check_auth(self) -> None:
+        """Refuse to start without a safe way to sign in."""
+        key = self.api_key.get_secret_value() if self.api_key else None
+        if key == PLACEHOLDER_API_KEY:
+            raise ConfigurationError(
+                "API_KEY is still the example value. "
+                "Generate one with: openssl rand -hex 32"
+            )
+        if self.auth.oidc is None and not self.all_api_keys():
+            raise ConfigurationError(
+                "Set API_KEY, auth.api_keys or auth.oidc so people can sign in. "
+                "Generate a key with: openssl rand -hex 32"
+            )
 
 
 def _yaml_source(

@@ -31,8 +31,10 @@ class IncidentResponse(BaseModel):
 
 class DecisionRequest(BaseModel):
     decision: Literal["approve", "reject"]
-    reviewer: str = Field(min_length=1)
-    reason: str = Field(min_length=1)
+    # Only used with an API key, to say who is behind it. People who sign in
+    # are always recorded under their own name.
+    reviewer: str | None = Field(default=None, min_length=1, max_length=200)
+    reason: str = Field(min_length=1, max_length=5000)
 
 
 class IncidentStateResponse(BaseModel):
@@ -41,3 +43,23 @@ class IncidentStateResponse(BaseModel):
     values: dict
     next_nodes: list[str]
     pending_approvals: list[dict]
+
+
+class PrincipalResponse(BaseModel):
+    name: str
+    role: str
+    kind: str
+
+
+class AuditEntryResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True
+    )
+
+    id: int
+    at: datetime
+    actor: str
+    actor_kind: str
+    action: str
+    incident_id: str
+    details: dict

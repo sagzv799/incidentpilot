@@ -4,18 +4,21 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     Request,
     status,
 )
 
 from app.api.schemas import (
+    AuditEntryResponse,
     DecisionRequest,
     IncidentCreate,
     IncidentResponse,
     IncidentStateResponse,
+    PrincipalResponse,
 )
-from app.api.security import require_api_key
-from app.config import get_settings
+from app.auth.dependencies import Approver, Responder, Viewer, require
+from app.auth.roles import Role
 from app.telemetry.base import TelemetryError
 from app.telemetry.factory import build_metrics
 
@@ -23,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1",
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require(Role.VIEWER))],
 )
 
 
@@ -32,9 +35,9 @@ def service_from(request: Request):
 
 
 @router.get("/services", response_model=list[str])
-async def list_services():
+async def list_services(request: Request):
     """Services to suggest. Others may still be investigated."""
-    telemetry = get_settings().telemetry
+    telemetry = request.app.state.settings.telemetry
     if telemetry.services:
         return telemetry.services
     try:
@@ -54,12 +57,14 @@ async def list_services():
 async def create_incident(
     payload: IncidentCreate,
     request: Request,
+    actor: Responder,
 ):
     service = service_from(request)
 
     incident_id = await service.create_incident(
         service_name=payload.service_name,
         description=payload.description,
+        actor=actor,
     )
 
     return await service.get_incident(incident_id)
@@ -123,6 +128,7 @@ async def submit_decision(
     incident_id: str,
     payload: DecisionRequest,
     request: Request,
+    actor: Approver,
 ):
     service = service_from(request)
 
@@ -156,15 +162,19 @@ async def submit_decision(
             detail="No pending approval interrupt",
         )
 
+    reviewer = actor.name
+    if actor.kind == "api_key" and payload.reviewer:
+        reviewer = f"{payload.reviewer} (unverified, API key: {actor.name})"
+
     decision = {
         "approved": payload.decision == "approve",
-        "reviewer": payload.reviewer,
+        "reviewer": reviewer,
         "reason": payload.reason,
     }
 
     # Only one of two simultaneous decisions succeeds.
     if not await service.submit_decision(
-        incident_id, decision
+        incident_id, decision, actor
     ):
         raise HTTPException(
             status_code=409,
@@ -186,6 +196,7 @@ async def submit_decision(
 async def retry_incident(
     incident_id: str,
     request: Request,
+    actor: Responder,
 ):
     """Try a failed investigation again from its last checkpoint."""
     service = service_from(request)
@@ -196,10 +207,33 @@ async def retry_incident(
             detail="Incident not found",
         )
 
-    if not await service.retry(incident_id):
+    if not await service.retry(incident_id, actor):
         raise HTTPException(
             status_code=409,
             detail="Only failed incidents can be retried",
         )
 
     return await service.get_incident(incident_id)
+
+
+@router.get("/me", response_model=PrincipalResponse)
+async def who_am_i(
+    actor: Viewer,
+):
+    return PrincipalResponse(
+        name=actor.name, role=actor.role, kind=actor.kind
+    )
+
+
+@router.get(
+    "/audit",
+    response_model=list[AuditEntryResponse],
+    dependencies=[Depends(require(Role.ADMIN))],
+)
+async def list_audit_entries(
+    request: Request,
+    before: int | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Newest first. For older entries, pass the last id as `before`."""
+    return await service_from(request).list_audit_entries(before, limit)

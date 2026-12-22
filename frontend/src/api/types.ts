@@ -54,6 +54,21 @@ export interface IncidentGraphState {
 
 export interface DecisionRequest {
   decision: "approve" | "reject";
-  reviewer: string;
+  reviewer?: string;
   reason: string;
+}
+
+const ROLES = ["viewer", "responder", "approver", "admin"] as const;
+
+export type Role = (typeof ROLES)[number];
+
+export interface User {
+  name: string;
+  role: Role;
+  kind: "user" | "api_key";
+}
+
+// The API enforces roles. This only hides what would be refused.
+export function can(user: User, role: Role) {
+  return ROLES.indexOf(user.role) >= ROLES.indexOf(role);
 }
