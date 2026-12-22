@@ -4,23 +4,15 @@ import asyncio
 import json
 import os
 import sys
-
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
-from langgraph.checkpoint.postgres.aio import (
-    AsyncPostgresSaver
-)
-from langchain_mcp_adapters.client import (
-    MultiServerMCPClient
-)
 
 from app.agents.specialists import build_agents
-from app.graphs.supervisor_graph import (
-    build_supervisor_graph
-)
-
+from app.graphs.supervisor_graph import build_supervisor_graph
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 

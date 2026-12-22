@@ -1,15 +1,13 @@
 import json
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
+from app.graphs.approval_nodes import build_approval_nodes
 from app.graphs.supervisor_state import (
     InvestigationPlan,
     SupervisorState,
     WorkerState,
-)
-from app.graphs.approval_nodes import (
-    build_approval_nodes
 )
 
 MAX_ROUNDS = 2

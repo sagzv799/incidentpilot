@@ -7,14 +7,13 @@ from fastapi import (
     status,
 )
 
-from app.api.security import require_api_key
 from app.api.schemas import (
+    DecisionRequest,
     IncidentCreate,
     IncidentResponse,
     IncidentStateResponse,
-    DecisionRequest,
 )
-
+from app.api.security import require_api_key
 
 router = APIRouter(
     prefix="/api/v1",

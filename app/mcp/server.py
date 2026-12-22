@@ -1,6 +1,6 @@
 from mcp.server import FastMCP
 
-from app.mcp.data import SERVICES, LOGS
+from app.mcp.data import LOGS, SERVICES
 
 mcp = FastMCP("IncidentPilot Telemetry")
 

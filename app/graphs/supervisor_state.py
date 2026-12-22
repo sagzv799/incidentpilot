@@ -1,5 +1,5 @@
 import operator
-from typing import Literal, TypedDict, Annotated
+from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
