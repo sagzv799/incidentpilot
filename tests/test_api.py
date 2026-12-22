@@ -5,18 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
-import pytest
 
-from app.api.main import app
-from app.config import get_settings
+from app.api.main import create_app
+from app.config import Settings
 
-
-@pytest.fixture(autouse=True)
-def api_key(monkeypatch):
-    monkeypatch.setenv("API_KEY", "test-api-key")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
+app = create_app(Settings(_env_file=None, api_key="test-api-key"))
 
 
 def sample_incident(incident_id="test-123"):

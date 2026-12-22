@@ -8,8 +8,11 @@ license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.16",
+    "authlib>=1.6",
     "fastapi>=0.115",
     "httpx>=0.28.1",
+    "httpx2>=2.16",
+    "itsdangerous>=2.2",
     "langchain>=1.4.9",
     "langchain-mcp-adapters>=0.3.2",
     "langchain-openai>=1.7.4",

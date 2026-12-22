@@ -1,16 +1,19 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
+from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy import text
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.routes import router
-from app.config import ConfigurationError, get_settings
+from app.auth.oidc import build_router
+from app.config import ConfigurationError, Settings, get_settings
 from app.db.database import make_session_factory, sqlalchemy_url
 from app.db.migrate import is_current
 from app.runtime import create_investigation_graph
@@ -22,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = get_settings()
-    settings.require_api_key()
+    settings: Settings = app.state.settings
+    settings.check_auth()
     database_url = settings.require_database_url()
 
     engine, session_factory = make_session_factory(sqlalchemy_url(database_url))
@@ -66,23 +69,16 @@ async def lifespan(app: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(
-    title="IncidentPilot API",
-    version="0.2.0",
-    description="AI-powered incident investigation platform",
-    lifespan=lifespan,
-)
-
-app.include_router(router)
+system = APIRouter()
 
 
-@app.get("/health")
+@system.get("/health")
 async def health():
     """The process is running."""
     return {"status": "ok"}
 
 
-@app.get("/ready")
+@system.get("/ready")
 async def ready(request: Request):
     """The app can serve requests and run investigations."""
     try:
@@ -94,3 +90,47 @@ async def ready(request: Request):
     if request.app.state.worker.done():
         raise HTTPException(503, "Worker stopped")
     return {"status": "ready"}
+
+
+@system.get("/auth/config", include_in_schema=False)
+async def auth_config(request: Request):
+    """What the sign-in page should offer."""
+    return {"sso": request.app.state.settings.auth.oidc is not None}
+
+
+@system.post("/auth/logout", include_in_schema=False, status_code=204)
+async def logout(request: Request):
+    if "session" in request.scope:
+        request.session.clear()
+
+
+def create_app(
+    settings: Settings, oidc_client_options: dict[str, Any] | None = None
+) -> FastAPI:
+    app = FastAPI(
+        title="IncidentPilot API",
+        version="0.2.0",
+        description="AI-powered incident investigation platform",
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.include_router(router)
+    app.include_router(system)
+
+    if oidc := settings.auth.oidc:
+        public_url = str(settings.public_url).rstrip("/")
+        app.add_middleware(
+            SessionMiddleware,
+            secret_key=oidc.session_secret.get_secret_value(),
+            session_cookie="incidentpilot_session",
+            max_age=int(oidc.session_hours * 3600),
+            same_site="lax",
+            https_only=settings.public_url.scheme == "https",
+        )
+        app.include_router(
+            build_router(oidc, public_url, oidc_client_options or {})
+        )
+    return app
+
+
+app = create_app(get_settings())

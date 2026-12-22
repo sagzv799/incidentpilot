@@ -8,10 +8,14 @@ import {
 } from "@tanstack/react-query";
 
 import { incidentApi } from "../api/client";
-import type { DecisionRequest } from "../api/types";
+import {
+  can,
+  type DecisionRequest,
+  type User,
+} from "../api/types";
 
 
-export default function IncidentDetail() {
+export default function IncidentDetail({ user }: { user: User }) {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
@@ -51,6 +55,20 @@ export default function IncidentDetail() {
     },
   });
 
+  const retry = useMutation({
+    mutationFn: () => incidentApi.retry(id!),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: ["incident", id],
+      }),
+  });
+
+  // People who sign in are recorded under their own name.
+  const needsReviewer = user.kind === "api_key";
+  const canSubmit =
+    Boolean(reason.trim()) &&
+    (!needsReviewer || Boolean(reviewer.trim()));
+
   if (!id) return <p>Invalid incident ID.</p>;
 
   if (incident.isPending) {
@@ -76,13 +94,11 @@ export default function IncidentDetail() {
   function submitDecision(
     decision: "approve" | "reject"
   ) {
-    if (!reviewer.trim() || !reason.trim()) {
-      return;
-    }
+    if (!canSubmit) return;
 
     decide.mutate({
       decision,
-      reviewer,
+      reviewer: needsReviewer ? reviewer : undefined,
       reason,
     });
   }
@@ -109,6 +125,17 @@ export default function IncidentDetail() {
       {record.error_message && (
         <div className="panel error">
           {record.error_message}
+          {record.status === "failed" && can(user, "responder") && (
+            <div className="actions">
+              <button
+                disabled={retry.isPending}
+                onClick={() => retry.mutate()}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {retry.isError && <p role="alert">{retry.error.message}</p>}
         </div>
       )}
 
@@ -192,7 +219,14 @@ export default function IncidentDetail() {
         </section>
       )}
 
-      {isAwaitingApproval && (
+      {isAwaitingApproval && !can(user, "approver") && (
+        <section className="panel approval-panel">
+          <h2>Waiting for approval</h2>
+          <p>Someone with the approver role needs to review this proposal.</p>
+        </section>
+      )}
+
+      {isAwaitingApproval && can(user, "approver") && (
         <section className="panel approval-panel">
           <h2>Human approval required</h2>
 
@@ -201,18 +235,22 @@ export default function IncidentDetail() {
             proposal before proceeding.
           </p>
 
-          <label htmlFor="reviewer">
-            Reviewer identifier
-          </label>
+          {needsReviewer && (
+            <>
+              <label htmlFor="reviewer">
+                Reviewer identifier
+              </label>
 
-          <input
-            id="reviewer"
-            value={reviewer}
-            onChange={(e) =>
-              setReviewer(e.target.value)
-            }
-            placeholder="Your name or email"
-          />
+              <input
+                id="reviewer"
+                value={reviewer}
+                onChange={(e) =>
+                  setReviewer(e.target.value)
+                }
+                placeholder="Your name or email"
+              />
+            </>
+          )}
 
           <label htmlFor="reason">
             Decision rationale
@@ -230,11 +268,7 @@ export default function IncidentDetail() {
 
           <div className="actions">
             <button
-              disabled={
-                decide.isPending ||
-                !reviewer.trim() ||
-                !reason.trim()
-              }
+              disabled={decide.isPending || !canSubmit}
               onClick={() => submitDecision("approve")}
             >
               Approve proposal
@@ -242,11 +276,7 @@ export default function IncidentDetail() {
 
             <button
               className="danger-button"
-              disabled={
-                decide.isPending ||
-                !reviewer.trim() ||
-                !reason.trim()
-              }
+              disabled={decide.isPending || !canSubmit}
               onClick={() => submitDecision("reject")}
             >
               Reject proposal

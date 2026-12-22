@@ -75,7 +75,7 @@ def test_duplicate_actions_are_rejected(tmp_path, monkeypatch):
 def test_placeholder_api_key_is_refused(monkeypatch):
     monkeypatch.setenv("API_KEY", PLACEHOLDER_API_KEY)
     with pytest.raises(ConfigurationError, match="openssl"):
-        load().require_api_key()
+        load().check_auth()
 
 
 def test_model_can_use_a_compatible_server_without_a_key(monkeypatch):

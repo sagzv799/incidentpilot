@@ -92,7 +92,8 @@ The supervisor controls delegation and routing. Specialized LangChain agents per
 incidentpilot/
 ├── app/
 │   ├── agents/      # Metrics and logs specialists
-│   ├── api/         # FastAPI routes, schemas, API key check
+│   ├── api/         # FastAPI routes and schemas
+│   ├── auth/        # Single sign-on, API keys and roles
 │   ├── db/          # SQLAlchemy models and sessions
 │   ├── graphs/      # LangGraph workflows and command-line runners
 │   ├── mcp/         # MCP server and simulated data
@@ -176,6 +177,28 @@ metric names, so check them against your own metrics.
 Metrics and log lines go to your model provider. Common secrets are removed from
 log lines first, but pattern matching can miss some.
 
+#### Set up sign-in
+
+`API_KEY` is a single admin key, meant for trying the app. For an organization,
+fill in the `auth` section of your configuration file to use single sign-on with any
+OpenID Connect provider (Okta, Entra ID, Google Workspace, Keycloak).
+
+Your provider's groups decide each person's role:
+
+| Role | Can also |
+|---|---|
+| `viewer` | Read incidents and reports |
+| `responder` | Start and retry investigations |
+| `approver` | Approve or reject proposals |
+| `admin` | Read the audit log |
+
+- People who sign in are recorded under their own name. They can't type another one.
+- With an API key, the reviewer name is marked as unverified.
+- A role is set at sign-in. Removing someone from a group takes effect when their
+  session ends, after 8 hours by default. To end every session at once, change
+  `AUTH__OIDC__SESSION_SECRET`.
+- Creating, deciding and retrying are saved to an audit log, at `GET /api/v1/audit`.
+
 ### 4. Start PostgreSQL
 
 ```bash
@@ -246,19 +269,18 @@ uv run ruff check .
 - More telemetry sources, such as Datadog and CloudWatch.
 - Historical incident analysis using retrieval-augmented generation.
 - Structured incident reports and evidence citations.
-- Authenticated, role-based approvals.
 - LangSmith tracing and agent evaluation datasets.
 - Docker-based deployment to AWS ECS or Kubernetes.
 - CI/CD pipelines and production monitoring.
 
 ## Security Considerations
 
-IncidentPilot is currently an educational, development-stage implementation.
+IncidentPilot is pre-1.0. See [SECURITY.md](SECURITY.md) before you deploy it.
 
 - AI-generated remediation is not automatically executed.
-- CLI-provided reviewer identities are not authenticated.
-- Production authorization, tenant isolation, and audit controls remain future work.
-- Do not expose the development services publicly.
+- The command-line runners don't check who the reviewer is. Limit who can run them.
+- There is no separation between teams: everyone with access sees every incident.
+- Serve it over HTTPS.
 
 ## REST API
 
@@ -271,6 +293,7 @@ IncidentPilot exposes a FastAPI backend for creating, investigating, and reviewi
 | POST | `/api/v1/incidents` | Create an incident and schedule investigation |
 | GET | `/api/v1/incidents` | List recent incidents |
 | GET | `/api/v1/services` | List known services |
+| GET | `/api/v1/audit` | Read the audit log |
 | GET | `/api/v1/incidents/{id}` | Retrieve incident details |
 | GET | `/api/v1/incidents/{id}/state` | Retrieve LangGraph execution state |
 | POST | `/api/v1/incidents/{id}/decision` | Approve or reject a remediation proposal |
@@ -307,7 +330,7 @@ npm run dev
 
 Open `http://localhost:5173` and enter the `API_KEY` value from your `.env`.
 
-Protected endpoints require an `X-API-Key` header matching the locally configured `API_KEY`.
+Scripts send their key in the `X-API-Key` header.
 
 ### How investigations run
 
@@ -315,8 +338,6 @@ The API process also runs a worker that takes incidents from a queue in
 PostgreSQL. You can run several copies of the API: each incident has one worker at
 a time. If a worker stops, another one continues from the last saved step. Errors
 are retried up to `worker.max_attempts` times.
-
-**Development limitations:** Approval identities are not independently authenticated, and approved remediation actions are recorded but not executed. This implementation must not be exposed as a public production service without additional security and reliability controls.
 
 ## Contributing
 

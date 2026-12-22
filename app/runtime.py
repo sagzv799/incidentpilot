@@ -19,9 +19,13 @@ def telemetry_environment() -> dict[str, str]:
     if path := env.get("INCIDENTPILOT_CONFIG"):
         # The server runs in another folder, so a relative path would break.
         env["INCIDENTPILOT_CONFIG"] = str(Path(path).resolve())
-    for secret in ("OPENAI_API_KEY", "DATABASE_URL", "API_KEY"):
-        env.pop(secret, None)
-    return env
+    # It needs none of the app's other secrets.
+    return {
+        name: value
+        for name, value in env.items()
+        if name.upper() not in ("OPENAI_API_KEY", "DATABASE_URL", "API_KEY")
+        and not name.upper().startswith("AUTH__")
+    }
 
 
 async def load_tools():

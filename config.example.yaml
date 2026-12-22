@@ -53,3 +53,32 @@ remediation_actions:
 #     max_lines: 100
 #     # Common secrets are removed already. Add your own patterns:
 #     # redact_patterns: ['cust_[0-9]+']
+
+# The address people open in their browser. Sign-in returns here.
+# public_url: https://incidentpilot.example.com
+
+# auth:
+#   # Single sign-on with Okta, Entra ID, Google Workspace, Keycloak or any
+#   # OpenID Connect provider. Register this redirect address with it:
+#   #   <public_url>/auth/callback
+#   # Set these in the environment, not here:
+#   #   AUTH__OIDC__CLIENT_SECRET
+#   #   AUTH__OIDC__SESSION_SECRET   (openssl rand -hex 32)
+#   oidc:
+#     issuer: https://login.example.com
+#     client_id: incidentpilot
+#     # Add "groups" here if your provider needs it.
+#     scopes: openid email profile
+#     groups_claim: groups
+#     # Roles: viewer, responder, approver, admin. The highest match wins.
+#     group_roles:
+#       sre-team: approver
+#       engineering: responder
+#     # Role for everyone else. Leave it out to refuse them.
+#     # default_role: viewer
+#   # Keys for automation. Store only the hash:
+#   #   printf %s "$KEY" | shasum -a 256
+#   api_keys:
+#     - name: ci-pipeline
+#       role: responder
+#       sha256: <64 hex characters>

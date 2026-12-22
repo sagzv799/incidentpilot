@@ -8,9 +8,10 @@ import {
 } from "@tanstack/react-query";
 
 import { incidentApi } from "../api/client";
+import { can, type User } from "../api/types";
 
 
-export default function Dashboard() {
+export default function Dashboard({ user }: { user: User }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -83,72 +84,74 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <section className="panel">
-        <h2>Create an investigation</h2>
+      {can(user, "responder") && (
+        <section className="panel">
+          <h2>Create an investigation</h2>
 
-        <form
-          className="incident-form"
-          onSubmit={(event) => {
-            event.preventDefault();
+          <form
+            className="incident-form"
+            onSubmit={(event) => {
+              event.preventDefault();
 
-            create.mutate({
-              service_name: serviceName,
-              description,
-            });
-          }}
-        >
-          <label htmlFor="service">Service</label>
-
-          <input
-            id="service"
-            list="known-services"
-            required
-            maxLength={120}
-            value={serviceName}
-            onChange={(e) =>
-              setServiceName(e.target.value)
-            }
-            placeholder="Choose or type a service"
-          />
-
-          <datalist id="known-services">
-            {services.data?.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-
-          <label htmlFor="description">
-            Incident description
-          </label>
-
-          <textarea
-            id="description"
-            rows={3}
-            required
-            minLength={5}
-            value={description}
-            onChange={(e) =>
-              setDescription(e.target.value)
-            }
-            placeholder="Describe the observed problem..."
-          />
-
-          <button
-            type="submit"
-            disabled={create.isPending}
+              create.mutate({
+                service_name: serviceName,
+                description,
+              });
+            }}
           >
-            {create.isPending
-              ? "Creating..."
-              : "Start investigation"}
-          </button>
+            <label htmlFor="service">Service</label>
 
-          {create.isError && (
-            <p role="alert" className="error">
-              {create.error.message}
-            </p>
-          )}
-        </form>
-      </section>
+            <input
+              id="service"
+              list="known-services"
+              required
+              maxLength={120}
+              value={serviceName}
+              onChange={(e) =>
+                setServiceName(e.target.value)
+              }
+              placeholder="Choose or type a service"
+            />
+
+            <datalist id="known-services">
+              {services.data?.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+
+            <label htmlFor="description">
+              Incident description
+            </label>
+
+            <textarea
+              id="description"
+              rows={3}
+              required
+              minLength={5}
+              value={description}
+              onChange={(e) =>
+                setDescription(e.target.value)
+              }
+              placeholder="Describe the observed problem..."
+            />
+
+            <button
+              type="submit"
+              disabled={create.isPending}
+            >
+              {create.isPending
+                ? "Creating..."
+                : "Start investigation"}
+            </button>
+
+            {create.isError && (
+              <p role="alert" className="error">
+                {create.error.message}
+              </p>
+            )}
+          </form>
+        </section>
+      )}
 
       <section className="panel">
         <div className="section-heading">
